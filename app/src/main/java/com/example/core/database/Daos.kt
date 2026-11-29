@@ -56,6 +56,9 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE id = :id LIMIT 1")
     suspend fun getAccountById(id: String): Account?
 
+    @Query("SELECT * FROM accounts ORDER BY isArchived ASC, sortOrder ASC, name ASC")
+    suspend fun getAllAccounts(): List<Account>
+
     @Query("""
         SELECT (a.initialBalance 
          + COALESCE((SELECT SUM(t.amount) FROM transactions t WHERE (t.type = 'INCOME' AND t.accountId = a.id) OR (t.type = 'TRANSFER' AND t.toAccountId = a.id)), 0)
@@ -92,6 +95,9 @@ interface CategoryDao {
     @Query("SELECT * FROM categories WHERE id = :id LIMIT 1")
     suspend fun getCategoryById(id: String): Category?
 
+    @Query("SELECT * FROM categories ORDER BY sortOrder ASC, name ASC")
+    suspend fun getAllCategories(): List<Category>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(categories: List<Category>)
 
@@ -126,6 +132,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
     suspend fun getTransactionById(id: String): TransactionEntity?
 
+    @Query("SELECT * FROM transactions ORDER BY date DESC, createdAt DESC")
+    suspend fun getAllTransactions(): List<TransactionEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(transaction: TransactionEntity)
 
@@ -137,6 +146,9 @@ interface TransactionDao {
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM transactions WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>): Int
 
     @Query("DELETE FROM transactions WHERE accountId = :accountId OR toAccountId = :accountId")
     suspend fun deleteTransactionsByAccountId(accountId: String)
@@ -183,6 +195,12 @@ interface BudgetDao {
     @Query("SELECT * FROM budgets WHERE periodKey = :periodKey")
     suspend fun getBudgetsListForPeriod(periodKey: String): List<Budget>
 
+    @Query("SELECT * FROM budgets ORDER BY periodKey DESC, categoryId ASC")
+    suspend fun getAllBudgets(): List<Budget>
+
+    @Query("DELETE FROM budgets WHERE substr(id, 1, length(:prefix)) = :prefix")
+    suspend fun deleteByPrefix(prefix: String): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(budgets: List<Budget>)
 }
@@ -198,6 +216,9 @@ interface DebtDao {
     @Query("SELECT * FROM debts WHERE id = :id LIMIT 1")
     suspend fun getDebtById(id: String): DebtEntity?
 
+    @Query("SELECT * FROM debts ORDER BY isSettled ASC, createdAt DESC")
+    suspend fun getAllDebts(): List<DebtEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDebt(debt: DebtEntity)
 
@@ -206,4 +227,7 @@ interface DebtDao {
 
     @Query("DELETE FROM debts WHERE id = :id")
     suspend fun deleteDebtById(id: String)
+
+    @Query("DELETE FROM debts WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>): Int
 }

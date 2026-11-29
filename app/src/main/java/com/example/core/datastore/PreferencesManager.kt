@@ -8,7 +8,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.core.security.PinHasher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "kepeng_settings")
@@ -73,12 +75,39 @@ class PreferencesManager(private val context: Context) {
     suspend fun setAppPin(pin: String?) {
         context.dataStore.edit { prefs ->
             if (pin != null) {
-                prefs[KEY_APP_PIN] = pin
+                // Simpan hash SHA-256, bukan PIN mentah.
+                prefs[KEY_APP_PIN] = PinHasher.hash(pin)
                 prefs[KEY_APP_LOCK_ENABLED] = true
             } else {
                 prefs.remove(KEY_APP_PIN)
                 prefs[KEY_APP_LOCK_ENABLED] = false
             }
+        }
+    }
+
+    suspend fun getSettingsSnapshot(): AppSettingsSnapshot {
+        val prefs = context.dataStore.data.first()
+        return AppSettingsSnapshot(
+            startDay = prefs[KEY_START_DAY] ?: 1,
+            isBalanceHidden = prefs[KEY_BALANCE_HIDDEN] ?: false,
+            isAppLockEnabled = prefs[KEY_APP_LOCK_ENABLED] ?: false,
+            appPinHash = prefs[KEY_APP_PIN],
+            isOnboardingDone = prefs[KEY_ONBOARDING_DONE] ?: false
+        )
+    }
+
+    suspend fun restoreSettings(snapshot: AppSettingsSnapshot) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_START_DAY] = snapshot.startDay.coerceIn(1, 28)
+            prefs[KEY_BALANCE_HIDDEN] = snapshot.isBalanceHidden
+            if (snapshot.appPinHash.isNullOrBlank()) {
+                prefs.remove(KEY_APP_PIN)
+                prefs[KEY_APP_LOCK_ENABLED] = false
+            } else {
+                prefs[KEY_APP_PIN] = snapshot.appPinHash
+                prefs[KEY_APP_LOCK_ENABLED] = snapshot.isAppLockEnabled
+            }
+            prefs[KEY_ONBOARDING_DONE] = true
         }
     }
 
@@ -95,3 +124,12 @@ class PreferencesManager(private val context: Context) {
         }
     }
 }
+
+/** Potret pengaturan aplikasi untuk ekspor/impor JSON. */
+data class AppSettingsSnapshot(
+    val startDay: Int,
+    val isBalanceHidden: Boolean,
+    val isAppLockEnabled: Boolean,
+    val appPinHash: String?,
+    val isOnboardingDone: Boolean
+)

@@ -207,6 +207,9 @@ fun MainApp(viewModel: MainViewModel) {
             onExportJson = { viewModel.exportJson() },
             onImportJson = { json -> viewModel.importJson(json) },
             onExportCsv = { viewModel.exportCsv() },
+            onWriteTextToUri = { uri, content -> viewModel.writeTextToUri(uri, content) },
+            onReadTextFromUri = { uri -> viewModel.readTextFromUri(uri) },
+            onDeleteSampleData = { viewModel.deleteSampleData() },
             onSeedSampleData = { viewModel.seedSampleData() },
             onNavigateAccounts = { isAccountsOpen = true },
             onNavigateBack = { isSettingsOpen = false }
