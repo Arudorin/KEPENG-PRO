@@ -24,6 +24,8 @@ class PreferencesManager(private val context: Context) {
         val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("is_app_lock_enabled")
         val KEY_LAST_ACCOUNT_ID = stringPreferencesKey("last_used_account_id")
         val KEY_LAST_CATEGORY_ID = stringPreferencesKey("last_used_category_id")
+        val KEY_FIREBASE_UID = stringPreferencesKey("firebase_uid")
+        val KEY_FIREBASE_EMAIL = stringPreferencesKey("firebase_email")
     }
 
     val startDayFlow: Flow<Int> = context.dataStore.data.map { prefs ->
@@ -123,6 +125,33 @@ class PreferencesManager(private val context: Context) {
             if (categoryId != null) prefs[KEY_LAST_CATEGORY_ID] = categoryId
         }
     }
+
+    val firebaseUidFlow: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[KEY_FIREBASE_UID]
+    }
+
+    val firebaseEmailFlow: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[KEY_FIREBASE_EMAIL]
+    }
+
+    suspend fun setFirebaseAuth(uid: String?, email: String?) {
+        context.dataStore.edit { prefs ->
+            if (uid != null) prefs[KEY_FIREBASE_UID] = uid else prefs.remove(KEY_FIREBASE_UID)
+            if (email != null) prefs[KEY_FIREBASE_EMAIL] = email else prefs.remove(KEY_FIREBASE_EMAIL)
+        }
+    }
+
+    suspend fun clearFirebaseAuth() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(KEY_FIREBASE_UID)
+            prefs.remove(KEY_FIREBASE_EMAIL)
+        }
+    }
+
+    // Suspend functions for one-shot reads (used by MainViewModel)
+    suspend fun getFirebaseUid(): String? = context.dataStore.data.first()[KEY_FIREBASE_UID]
+
+    suspend fun getFirebaseEmail(): String? = context.dataStore.data.first()[KEY_FIREBASE_EMAIL]
 }
 
 /** Potret pengaturan aplikasi untuk ekspor/impor JSON. */
