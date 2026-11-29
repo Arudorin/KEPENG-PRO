@@ -83,7 +83,6 @@ data class TransactionEntity(
     val categoryId: String? = null, // Null for TRANSFER
     val date: Int, // LocalDate.toEpochDay()
     val note: String? = null,
-    val recurringRuleId: String? = null,
     val debtId: String? = null, // Jika transaksi ini pembayaran cicilan/hutang/piutang
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
@@ -120,22 +119,4 @@ data class DebtEntity(
     val isSettled: Boolean = false, // Status lunas
     val note: String? = null,
     val createdAt: Long = System.currentTimeMillis()
-)
-
-@Entity(tableName = "recurring_rules")
-data class RecurringRule(
-    @PrimaryKey
-    val id: String,
-    val type: String, // EXPENSE, INCOME, TRANSFER
-    val amount: Long,
-    val accountId: String,
-    val toAccountId: String? = null,
-    val categoryId: String? = null,
-    val note: String? = null,
-    val frequency: String, // DAILY, WEEKLY, MONTHLY
-    val interval: Int = 1,
-    val startDate: Int, // epochDay
-    val autoPost: Boolean = true,
-    val lastGeneratedDate: Int? = null,
-    val isActive: Boolean = true
 )
