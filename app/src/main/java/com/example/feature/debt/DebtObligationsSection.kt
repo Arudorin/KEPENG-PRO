@@ -10,29 +10,27 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
@@ -42,7 +40,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -50,8 +47,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -63,24 +58,20 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.database.AccountWithBalance
 import com.example.core.database.DebtEntity
 import com.example.core.database.DebtType
 import com.example.core.money.MoneyFormatter
-import com.example.core.money.MoneyParser
 import com.example.core.time.DateUtils
-import com.example.core.ui.EmptyStateView
 import com.example.core.ui.GlassCard
 import com.example.core.ui.NumericKeypad
 import com.example.core.ui.TacticalButton
@@ -89,7 +80,6 @@ import com.example.ui.theme.NeonCrimson
 import com.example.ui.theme.OnAccent
 import com.example.ui.theme.OutlineHairline
 import com.example.ui.theme.SpaceGrotesk
-import com.example.ui.theme.SurfaceBase
 import com.example.ui.theme.SurfaceElevated
 import com.example.ui.theme.SurfaceHighlight
 import com.example.ui.theme.SurfaceInput
@@ -98,219 +88,82 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.WarningAmber
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
-import com.example.ui.theme.SurfaceHighlight
 
+/**
+ * Filter daftar kewajiban pada tab "Anggaran & Kewajiban".
+ */
+enum class DebtFilter(val key: String, val label: String) {
+    ALL("ALL", "Semua"),
+    HUTANG(DebtType.HUTANG.name, "Hutang"),
+    PIUTANG(DebtType.PIUTANG.name, "Piutang"),
+    CICILAN(DebtType.CICILAN.name, "Cicilan Barang")
+}
+
+/** Sisa kewajiban per jenis, dipakai untuk ringkasan header tab gabungan. */
+data class DebtTotals(
+    val hutang: Long,
+    val piutang: Long,
+    val cicilan: Long
+) {
+    val total: Long get() = hutang + piutang + cicilan
+}
+
+fun calculateDebtTotals(debts: List<DebtEntity>): DebtTotals {
+    val active = debts.filter { !it.isSettled }
+    fun remaining(type: String) = active
+        .filter { it.type == type }
+        .sumOf { (it.totalAmount - it.paidAmount).coerceAtLeast(0L) }
+    return DebtTotals(
+        hutang = remaining(DebtType.HUTANG.name),
+        piutang = remaining(DebtType.PIUTANG.name),
+        cicilan = remaining(DebtType.CICILAN.name)
+    )
+}
+
+fun filterDebts(debts: List<DebtEntity>, filter: DebtFilter): List<DebtEntity> =
+    if (filter == DebtFilter.ALL) debts else debts.filter { it.type == filter.key }
+
+/**
+ * Baris chip filter jenis kewajiban (Semua / Hutang / Piutang / Cicilan).
+ */
 @Composable
-fun DebtInstallmentScreen(
-    debts: List<DebtEntity>,
-    accounts: List<AccountWithBalance>,
-    onAddDebt: (DebtEntity) -> Unit,
-    onDeleteDebt: (String) -> Unit,
-    onRecordPayment: (debt: DebtEntity, paymentAmount: Long, accountId: String, note: String?) -> Unit,
+fun DebtFilterChips(
+    selectedFilter: DebtFilter,
+    onFilterSelected: (DebtFilter) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    var selectedFilter by remember { mutableStateOf("ALL") }
-    var isAddingDebt by remember { mutableStateOf(false) }
-    var debtToPay by remember { mutableStateOf<DebtEntity?>(null) }
-
-    // Summary calculations
-    val totalHutang = remember(debts) {
-        debts.filter { it.type == DebtType.HUTANG.name && !it.isSettled }
-            .sumOf { it.totalAmount - it.paidAmount }
-    }
-    val totalPiutang = remember(debts) {
-        debts.filter { it.type == DebtType.PIUTANG.name && !it.isSettled }
-            .sumOf { it.totalAmount - it.paidAmount }
-    }
-    val totalCicilan = remember(debts) {
-        debts.filter { it.type == DebtType.CICILAN.name && !it.isSettled }
-            .sumOf { it.totalAmount - it.paidAmount }
-    }
-
-    val filteredDebts = remember(debts, selectedFilter) {
-        if (selectedFilter == "ALL") debts else debts.filter { it.type == selectedFilter }
-    }
-
-    // If Add Debt Wizard is Active
-    if (isAddingDebt) {
-        AddDebtWizard(
-            accounts = accounts,
-            onDismiss = { isAddingDebt = false },
-            onConfirm = { newDebt ->
-                onAddDebt(newDebt)
-                isAddingDebt = false
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Kewajiban '${newDebt.title}' berhasil ditambahkan!")
-                }
-            }
-        )
-        return
-    }
-
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = BackgroundRoot,
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { isAddingDebt = true },
-                containerColor = NeonCrimson,
-                contentColor = TextPrimary,
-                shape = RoundedCornerShape(16.dp),
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(end = 20.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        items(DebtFilter.entries) { filter ->
+            val isSelected = selectedFilter == filter
+            Box(
                 modifier = Modifier
-                    .size(58.dp)
-                    .testTag("fab_add_debt")
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(9999.dp))
+                    .background(if (isSelected) NeonCrimson else SurfaceElevated)
+                    .border(1.dp, if (isSelected) NeonCrimson else OutlineHairline, RoundedCornerShape(9999.dp))
+                    .clickable { onFilterSelected(filter) }
+                    .padding(horizontal = 18.dp)
+                    .testTag("filter_debt_${filter.key}"),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Tambah Kewajiban", modifier = Modifier.size(28.dp))
-            }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            // Header
-            Text(
-                text = "Anggaran & Kewajiban",
-                fontFamily = SpaceGrotesk,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
-            Text(
-                text = "Pantau hutang, piutang, dan cicilan angsuran rutin",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-                fontFamily = SpaceGrotesk
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // One obligation summary with the balance first; type details stay secondary.
-            Column(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                    .background(SurfaceBase).border(1.dp, OutlineHairline, RoundedCornerShape(18.dp))
-                    .padding(18.dp)
-            ) {
-                Text("TOTAL KEWAJIBAN", style = MaterialTheme.typography.labelMedium, color = TextSecondary, letterSpacing = 1.sp)
-                Spacer(modifier = Modifier.height(5.dp))
                 Text(
-                    MoneyFormatter.format(totalHutang + totalPiutang + totalCicilan),
+                    text = filter.label,
                     fontFamily = SpaceGrotesk,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isSelected) OnAccent else TextSecondary,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                 )
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("HUTANG", style = MaterialTheme.typography.labelSmall, color = TextTertiary)
-                        Text(MoneyFormatter.format(totalHutang), style = MaterialTheme.typography.titleSmall, color = NeonCrimson, fontWeight = FontWeight.SemiBold)
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("CICILAN", style = MaterialTheme.typography.labelSmall, color = TextTertiary)
-                        Text(MoneyFormatter.format(totalCicilan), style = MaterialTheme.typography.titleSmall, color = WarningAmber, fontWeight = FontWeight.SemiBold)
-                    }
-                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        Text("PIUTANG", style = MaterialTheme.typography.labelSmall, color = TextTertiary)
-                        Text(MoneyFormatter.format(totalPiutang), style = MaterialTheme.typography.titleSmall, color = TacticalMint, fontWeight = FontWeight.SemiBold)
-                    }
-                }
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Filter Chips (Enlarged to 48dp with pill shape)
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(end = 20.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-            ) {
-                val filters = listOf(
-                    "ALL" to "Semua",
-                    DebtType.HUTANG.name to "Hutang",
-                    DebtType.PIUTANG.name to "Piutang",
-                    DebtType.CICILAN.name to "Cicilan Barang"
-                )
-                items(filters) { (key, label) ->
-                    val isSelected = selectedFilter == key
-                    Box(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(9999.dp))
-                            .background(if (isSelected) NeonCrimson else SurfaceElevated)
-                            .border(1.dp, if (isSelected) NeonCrimson else OutlineHairline, RoundedCornerShape(9999.dp))
-                            .clickable { selectedFilter = key }
-                            .padding(horizontal = 20.dp)
-                            .testTag("filter_debt_$key"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            fontFamily = SpaceGrotesk,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (isSelected) OnAccent else TextSecondary,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Debts List
-            if (filteredDebts.isEmpty()) {
-                EmptyStateView(
-                    title = "Tidak Ada Catatan",
-                    subtitle = "Tekan tombol + di bawah untuk mencatat hutang, piutang, atau cicilan Anda.",
-                    modifier = Modifier.weight(1f)
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(filteredDebts, key = { it.id }) { debt ->
-                        DebtItemCard(
-                            debt = debt,
-                            onPay = { debtToPay = debt },
-                            onDelete = {
-                                onDeleteDebt(debt.id)
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Catatan kewajiban berhasil dihapus.")
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        // Record Payment Dialog
-        debtToPay?.let { debt ->
-            PaymentDialog(
-                debt = debt,
-                accounts = accounts,
-                onDismiss = { debtToPay = null },
-                onConfirm = { amount, accountId, note ->
-                    onRecordPayment(debt, amount, accountId, note)
-                    debtToPay = null
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar("Pembayaran berhasil dicatat dan memotong saldo akun!")
-                    }
-                }
-            )
         }
     }
 }
@@ -534,109 +387,108 @@ fun AddDebtWizard(
 
                     // LANGKAH 2: Masukkan Nominal & Tenor
                     2 -> Column(modifier = Modifier.fillMaxSize()) {
-                      Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                      ) {
-                        // Amount Card
-                        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            // Amount Card
+                            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "TOTAL POKOK ${selectedType.displayName.uppercase()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = SpaceGrotesk
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = MoneyFormatter.format(amount),
+                                        fontFamily = SpaceGrotesk,
+                                        fontSize = 36.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = when (selectedType) {
+                                            DebtType.HUTANG -> NeonCrimson
+                                            DebtType.PIUTANG -> TacticalMint
+                                            DebtType.CICILAN -> WarningAmber
+                                        }
+                                    )
+                                    if (selectedType == DebtType.CICILAN && tenorMonths > 0 && amount > 0) {
+                                        val perMonth = amount / tenorMonths
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "Estimasi: ${MoneyFormatter.format(perMonth)} / bulan (${tenorMonths}x)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TacticalMint,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = SpaceGrotesk
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Tenor Selector if Cicilan
+                            if (selectedType == DebtType.CICILAN) {
                                 Text(
-                                    text = "TOTAL POKOK ${selectedType.displayName.uppercase()}",
+                                    text = "PILIH DURASI / TENOR ANGSURAN",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = SpaceGrotesk
                                 )
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = MoneyFormatter.format(amount),
-                                    fontFamily = SpaceGrotesk,
-                                    fontSize = 36.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = when (selectedType) {
-                                        DebtType.HUTANG -> NeonCrimson
-                                        DebtType.PIUTANG -> TacticalMint
-                                        DebtType.CICILAN -> WarningAmber
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(3, 6, 12, 24, 36).forEach { t ->
+                                        val isSelected = tenorMonths == t
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(44.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (isSelected) WarningAmber.copy(alpha = 0.2f) else SurfaceElevated)
+                                                .border(1.dp, if (isSelected) WarningAmber else OutlineHairline, RoundedCornerShape(10.dp))
+                                                .clickable { tenorMonths = t },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "${t} Bln",
+                                                fontFamily = SpaceGrotesk,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) WarningAmber else TextPrimary
+                                            )
+                                        }
                                     }
-                                )
-                                if (selectedType == DebtType.CICILAN && tenorMonths > 0 && amount > 0) {
-                                    val perMonth = amount / tenorMonths
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = "Estimasi: ${MoneyFormatter.format(perMonth)} / bulan (${tenorMonths}x)",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TacticalMint,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = SpaceGrotesk
-                                    )
                                 }
                             }
-                        }
 
-                        // Tenor Selector if Cicilan
-                        if (selectedType == DebtType.CICILAN) {
-                            Text(
-                                text = "PILIH DURASI / TENOR ANGSURAN",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = SpaceGrotesk
+                            // DANA Keypad with '000'
+                            NumericKeypad(
+                                onDigitClick = { digit ->
+                                    val curStr = amount.toString()
+                                    if (curStr.length < 12) {
+                                        val newStr = if (amount == 0L) {
+                                            if (digit == "000") "0" else digit
+                                        } else curStr + digit
+                                        amount = newStr.toLongOrNull() ?: amount
+                                    }
+                                },
+                                onBackspaceClick = {
+                                    val curStr = amount.toString()
+                                    amount = if (curStr.length <= 1) 0L else curStr.dropLast(1).toLongOrNull() ?: 0L
+                                },
+                                onQuickAdd = { add -> amount += add },
+                                onClear = { amount = 0L }
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf(3, 6, 12, 24, 36).forEach { t ->
-                                    val isSelected = tenorMonths == t
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(44.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(if (isSelected) WarningAmber.copy(alpha = 0.2f) else SurfaceElevated)
-                                            .border(1.dp, if (isSelected) WarningAmber else OutlineHairline, RoundedCornerShape(10.dp))
-                                            .clickable { tenorMonths = t },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "${t} Bln",
-                                            fontFamily = SpaceGrotesk,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) WarningAmber else TextPrimary
-                                        )
-                                    }
-                                }
-                            }
                         }
-
-                        // DANA Keypad with '000'
-                        NumericKeypad(
-                            onDigitClick = { digit ->
-                                val curStr = amount.toString()
-                                if (curStr.length < 12) {
-                                    val newStr = if (amount == 0L) {
-                                        if (digit == "000") "0" else digit
-                                    } else curStr + digit
-                                    amount = newStr.toLongOrNull() ?: amount
-                                }
-                            },
-                            onBackspaceClick = {
-                                val curStr = amount.toString()
-                                amount = if (curStr.length <= 1) 0L else curStr.dropLast(1).toLongOrNull() ?: 0L
-                            },
-                            onQuickAdd = { add -> amount += add },
-                            onClear = { amount = 0L }
-                        )
-
-                      }
                         Spacer(modifier = Modifier.height(8.dp))
 
                         TacticalButton(
@@ -748,7 +600,7 @@ fun AddDebtWizard(
 
                         // Save Button (56dp)
                         TacticalButton(
-                            text = "SIMPAN ANGGARAN ✓",
+                            text = "SIMPAN KEWAJIBAN ✓",
                             onClick = {
                                 if (title.isBlank()) {
                                     title = if (contactPerson.isNotBlank()) "${selectedType.displayName} ($contactPerson)" else selectedType.displayName
@@ -1036,7 +888,7 @@ fun PaymentDialog(
 
                 // Quick full pay or monthly pay
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (debt.monthlyPayment != null && debt.monthlyPayment > 0) {
+                    if (debt.monthlyPayment > 0) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
