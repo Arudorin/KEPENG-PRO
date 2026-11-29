@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -111,6 +114,15 @@ fun HomeScreen(
     val daysRemaining = (ChronoUnit.DAYS.between(LocalDate.now(), currentPeriod.endDate).toInt() + 1)
         .coerceAtLeast(1)
 
+    // Jatah harian: what is actually left to spend once money owed is set aside,
+    // spread over the days remaining in the period. Money already promised to a
+    // hutang/cicilan is not spendable, so it is subtracted before dividing.
+    // Piutang is money owed *to* the user and is not counted as spendable cash.
+    val dailyAllowance = remember(totalBalance, totalHutang, daysRemaining) {
+        val spendable = (totalBalance - totalHutang).coerceAtLeast(0L)
+        spendable / daysRemaining
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -172,28 +184,34 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(15.dp))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BalanceFooterCell(
                         label = "Masuk",
                         value = "+" + MoneyFormatter.format(periodSummary.totalIncome, withPrefix = false),
                         valueColor = TacticalMint,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        horizontalPadding = 0.dp
                     )
                     HeroRule()
                     BalanceFooterCell(
                         label = "Keluar",
                         value = "−" + MoneyFormatter.format(periodSummary.totalExpense, withPrefix = false),
                         valueColor = NeonCrimson,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        horizontalPadding = 10.dp
                     )
                     HeroRule()
                     BalanceFooterCell(
-                        label = "Sisa hari",
-                        value = daysRemaining.toString(),
+                        label = "Jatah/hari",
+                        value = if (isBalanceHidden) "•••"
+                        else MoneyFormatter.format(dailyAllowance, withPrefix = false),
                         valueColor = TextPrimary,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        horizontalPadding = 10.dp
                     )
                 }
             }
@@ -430,10 +448,11 @@ private fun BalanceFooterCell(
     label: String,
     value: String,
     valueColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 0.dp
 ) {
     Column(
-        modifier = modifier,
+        modifier = modifier.padding(horizontal = horizontalPadding),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Text(
@@ -449,12 +468,18 @@ private fun BalanceFooterCell(
     }
 }
 
+/**
+ * Full-height separator between hero footer cells.
+ *
+ * It has to fill the row's height: a fixed 30dp bar started at the top of the
+ * row and read as a stray line beside the label rather than a divider.
+ */
 @Composable
 private fun HeroRule() {
     Box(
         modifier = Modifier
             .width(1.dp)
-            .height(30.dp)
+            .fillMaxHeight()
             .background(Color.White.copy(alpha = 0.08f))
     )
 }

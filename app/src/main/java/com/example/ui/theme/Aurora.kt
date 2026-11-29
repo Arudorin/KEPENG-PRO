@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -128,17 +129,28 @@ fun GlassSurface(
 ) {
     val shape: Shape = RoundedCornerShape(cornerRadius)
 
+    // Glow is painted inside the card, not cast beneath it. A translucent fill
+    // lets a drop shadow show through as a hard dark rectangle — that is what
+    // an elevation shadow looked like under the hero card on device.
     val base = modifier
         .then(
             if (glow != null) {
-                Modifier.shadow(
-                    elevation = 22.dp,
-                    shape = shape,
-                    ambientColor = glow,
-                    spotColor = glow
-                )
+                Modifier.drawBehind {
+                    drawRoundRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                glow.copy(alpha = 0.34f),
+                                glow.copy(alpha = 0.10f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.12f, 0f),
+                            radius = size.maxDimension * 1.15f
+                        ),
+                        cornerRadius = CornerRadius(cornerRadius.toPx())
+                    )
+                }
             } else {
-                Modifier.shadow(elevation = 10.dp, shape = shape, ambientColor = Color.Black, spotColor = Color.Black)
+                Modifier
             }
         )
         .clip(shape)

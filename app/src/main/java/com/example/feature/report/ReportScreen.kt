@@ -54,6 +54,7 @@ import com.example.core.database.AccountWithBalance
 import com.example.core.database.Category
 import com.example.core.database.CategorySpend
 import com.example.core.database.TransactionEntity
+import com.example.core.time.DateUtils
 import com.example.core.database.TransactionType
 import com.example.core.export.ReportPdfExporter
 import com.example.core.export.ReportPdfModel
@@ -250,7 +251,30 @@ fun ReportScreen(
                     amount = acc.currentBalance,
                     includeInTotal = acc.includeInTotal
                 )
-            }
+            },
+            transactions = allPeriodTransactions
+                .sortedWith(compareByDescending<TransactionEntity> { it.date }.thenByDescending { it.createdAt })
+                .map { tx ->
+                    val category = categories.find { it.id == tx.categoryId }
+                    val source = accounts.find { it.id == tx.accountId }
+                    val dest = tx.toAccountId?.let { id -> accounts.find { it.id == id } }
+                    val isTransfer = tx.type == TransactionType.TRANSFER.name
+                    ReportPdfModel.TransactionLine(
+                        dateLabel = shortDayFormatter.format(DateUtils.fromEpochDay(tx.date)),
+                        dateEpochDay = tx.date,
+                        title = when {
+                            isTransfer -> "Transfer ${source?.name ?: "?"} → ${dest?.name ?: "?"}"
+                            else -> category?.name ?: tx.note ?: "Tanpa kategori"
+                        },
+                        subtitle = buildList {
+                            if (!tx.note.isNullOrBlank() && category != null) add(tx.note!!)
+                            add(source?.name ?: "Akun")
+                        }.joinToString(" · "),
+                        amount = tx.amount,
+                        isIncome = tx.type == TransactionType.INCOME.name,
+                        isTransfer = isTransfer
+                    )
+                }
         )
         val file = ReportPdfExporter.export(context, model)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)

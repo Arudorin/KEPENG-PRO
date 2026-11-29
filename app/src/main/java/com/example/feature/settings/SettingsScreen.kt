@@ -62,6 +62,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import com.example.core.sync.SyncStatus
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.export.CsvExportResult
@@ -107,6 +115,11 @@ fun SettingsScreen(
     onSeedSampleData: () -> Unit,
     onNavigateAccounts: () -> Unit,
     onNavigateBack: () -> Unit = {},
+    syncStatus: SyncStatus = SyncStatus(),
+    onSyncNow: () -> Unit = {},
+    onRestoreFromCloud: () -> Unit = {},
+    onSignInRequest: () -> Unit = {},
+    onSignOut: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -339,6 +352,75 @@ fun SettingsScreen(
                         onClick = onNavigateAccounts
                     ) {
                         RowChevron()
+                    }
+                }
+            }
+
+            // ── Akun & sinkronisasi ───────────────────────────────────────
+            item { SettingsSectionHeader("Akun & sinkronisasi") }
+            item {
+                SettingsGroup {
+                    if (syncStatus.isSignedIn) {
+                        SettingsRow(
+                            icon = Icons.Default.CloudDone,
+                            iconTint = TacticalMint,
+                            label = "Tersambung ke cloud",
+                            onClick = {}
+                        ) {
+                            Text(
+                                text = syncStatus.email ?: "Akun Google",
+                                fontSize = 11.sp,
+                                color = TextTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 150.dp)
+                            )
+                        }
+                        GlassDivider()
+                        SettingsRow(
+                            icon = Icons.Default.Sync,
+                            iconTint = PrimaryAccentHover,
+                            label = if (syncStatus.isBusy) "Menyinkronkan…" else "Sinkronkan sekarang",
+                            onClick = { if (!syncStatus.isBusy) onSyncNow() }
+                        ) {
+                            RowChevron()
+                        }
+                        GlassDivider()
+                        SettingsRow(
+                            icon = Icons.Default.CloudDownload,
+                            iconTint = SecondaryAccentLight,
+                            label = "Pulihkan dari cloud",
+                            onClick = { if (!syncStatus.isBusy) onRestoreFromCloud() }
+                        ) {
+                            RowChevron()
+                        }
+                        GlassDivider()
+                        SettingsRow(
+                            icon = Icons.Default.Logout,
+                            iconTint = TextTertiary,
+                            label = "Keluar akun",
+                            onClick = onSignOut
+                        ) {
+                            RowChevron()
+                        }
+                    } else {
+                        SettingsRow(
+                            icon = Icons.Default.CloudOff,
+                            iconTint = TextTertiary,
+                            label = "Belum masuk akun",
+                            onClick = onSignInRequest
+                        ) {
+                            Text("Masuk", fontSize = 11.sp, color = PrimaryAccentHover)
+                        }
+                    }
+                    if (syncStatus.message != null) {
+                        GlassDivider()
+                        Text(
+                            text = syncStatus.message!!,
+                            fontSize = 10.5.sp,
+                            color = TextTertiary,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
                     }
                 }
             }

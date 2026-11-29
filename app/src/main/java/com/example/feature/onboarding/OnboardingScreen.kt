@@ -84,7 +84,9 @@ fun OnboardingScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ── Top row: local-first badge + step caption ──────────────────────
+        // ── Top row: local-first badge ─────────────────────────────────────
+        // There is no multi-step wizard here — everything is set up on this one
+        // screen — so a "1 / 3" caption would promise steps that never come.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -92,8 +94,10 @@ fun OnboardingScreen(
         ) {
             OfflineStatusBadge()
             Text(
-                text = "1 / 3",
-                style = MaterialTheme.typography.labelMedium,
+                text = "SEKALI SAJA",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.09.sp,
                 color = TextTertiary
             )
         }

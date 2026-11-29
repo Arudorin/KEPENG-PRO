@@ -12,10 +12,13 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.min
 
 /**
- * Laporan arus kas satu periode dalam bentuk PDF A4 (595 x 842 pt).
+ * Laporan periode dalam bentuk PDF A4 (595 x 842 pt).
+ *
+ * Halaman 1: ringkasan periode, pola pengeluaran harian, komposisi kategori,
+ * dan saldo per akun. Halaman 2 dan seterusnya: daftar seluruh transaksi
+ * periode itu, dikelompokkan per tanggal.
  *
  * Semua angka berasal dari data periode yang sedang dilihat di layar Laporan,
  * jadi PDF tidak pernah menampilkan angka yang berbeda dari aplikasi.
@@ -36,11 +39,23 @@ data class ReportPdfModel(
     val categories: List<CategoryLine>,
     val dailyExpenses: List<DayBar> = emptyList(),
     val balanceTotal: Long = 0L,
-    val balances: List<AccountLine> = emptyList()
+    val balances: List<AccountLine> = emptyList(),
+    val transactions: List<TransactionLine> = emptyList()
 ) {
     data class DayBar(val dayOfMonth: Int, val amount: Long)
     data class CategoryLine(val name: String, val amount: Long, val percent: Int)
     data class AccountLine(val name: String, val amount: Long, val includeInTotal: Boolean)
+
+    /** One ledger row. [isIncome] drives the sign and the colour. */
+    data class TransactionLine(
+        val dateLabel: String,
+        val dateEpochDay: Int,
+        val title: String,
+        val subtitle: String,
+        val amount: Long,
+        val isIncome: Boolean,
+        val isTransfer: Boolean
+    )
 }
 
 object ReportPdfExporter {
@@ -48,20 +63,45 @@ object ReportPdfExporter {
     private const val PAGE_WIDTH = 595
     private const val PAGE_HEIGHT = 842
     private const val MARGIN = 40f
+    private const val FOOTER_TOP = PAGE_HEIGHT - 46f
 
-    private val ink = Color.parseColor("#12120F")
-    private val coral = Color.parseColor("#F2735C")
-    private val mint = Color.parseColor("#55D6A0")
-    private val amber = Color.parseColor("#E8B45C")
-    private val grey = Color.parseColor("#6F6C63")
-    private val hairline = Color.parseColor("#DEDAD0")
+    // Aurora Glass palette, so the document matches the app it came from.
+    private val navy = Color.parseColor("#0B0E18")
+    private val ink = Color.parseColor("#1A1C29")
+    private val body = Color.parseColor("#2B2E3D")
+    private val grey = Color.parseColor("#6B7A90")
+    private val hairline = Color.parseColor("#E2E6EF")
+    private val track = Color.parseColor("#EEF1F6")
+    private val indigo = Color.parseColor("#6366F1")
+    private val indigoDeep = Color.parseColor("#4F46E5")
+    private val cyan = Color.parseColor("#0E7490")
+    private val mint = Color.parseColor("#0F766E")
+    private val rose = Color.parseColor("#B91C1C")
+    private val amber = Color.parseColor("#B45309")
 
     fun export(context: Context, model: ReportPdfModel): File {
         val document = PdfDocument()
-        val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create()
-        val page = document.startPage(pageInfo)
-        drawReport(page.canvas, model)
-        document.finishPage(page)
+
+        val summaryInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create()
+        val summaryPage = document.startPage(summaryInfo)
+        drawSummaryPage(summaryPage.canvas, model)
+        document.finishPage(summaryPage)
+
+        // Ledger pages, only when there is something to list.
+        if (model.transactions.isNotEmpty()) {
+            val rowsPerPage = 30
+            val chunks = model.transactions
+                .sortedWith(compareByDescending<ReportPdfModel.TransactionLine> { it.dateEpochDay }
+                    .thenBy { it.title })
+                .chunked(rowsPerPage)
+
+            chunks.forEachIndexed { index, rows ->
+                val info = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, index + 2).create()
+                val page = document.startPage(info)
+                drawLedgerPage(page.canvas, model, rows, index + 2, chunks.size + 1)
+                document.finishPage(page)
+            }
+        }
 
         val dir = File(context.cacheDir, "laporan").apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale("id", "ID")).format(Date())
@@ -72,47 +112,38 @@ object ReportPdfExporter {
         return file
     }
 
-    private fun drawReport(canvas: Canvas, model: ReportPdfModel) {
-        val thin = paint(Color.GRAY, 8.5f)
-        val label = paint(grey, 8.5f).apply { letterSpacing = 0.12f; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
-        val body = paint(ink, 10f)
+    // ── Page 1: summary ───────────────────────────────────────────────────────
+
+    private fun drawSummaryPage(canvas: Canvas, model: ReportPdfModel) {
+        val label = paint(grey, 8.5f).apply {
+            letterSpacing = 0.12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        val bodyPaint = paint(body, 10f)
         val bodyBold = paint(ink, 10f).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
-        val h2 = paint(ink, 12f).apply { typeface = Typeface.create("sans-serif-medium", Typeface.BOLD) }
 
-        // ---------- Header ----------
-        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 128f, paint(ink, 1f))
-        canvas.drawRect(0f, 128f, PAGE_WIDTH.toFloat(), 132f, paint(coral, 1f))
+        drawHeader(canvas, model)
 
-        canvas.drawText("KEPENG", MARGIN, 48f, paint(Color.WHITE, 22f).apply {
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            letterSpacing = 0.18f
-        })
-        canvas.drawText("Laporan Arus Kas", MARGIN, 70f, paint(Color.parseColor("#C2BFB4"), 10f))
-        canvas.drawText(model.periodLabel, MARGIN, 100f, paint(Color.WHITE, 14f).apply {
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        })
+        var y = 172f
 
-        val printedAt = SimpleDateFormat("d MMM yyyy · HH:mm", Locale("id", "ID")).format(Date())
-        drawRight(canvas, "Dicetak $printedAt", PAGE_WIDTH - MARGIN, 70f, paint(Color.parseColor("#928F84"), 8.5f))
-        drawRight(canvas, "${model.periodStartLabel} – ${model.periodEndLabel}", PAGE_WIDTH - MARGIN, 100f, paint(Color.parseColor("#C2BFB4"), 9f))
-
-        // ---------- Money summary ----------
-        var y = 168f
+        // Money summary — three cells on a tinted band.
+        canvas.drawRoundRect(
+            RectF(MARGIN, y - 26f, PAGE_WIDTH - MARGIN, y + 30f),
+            10f, 10f, paint(Color.parseColor("#F4F5FA"), 1f)
+        )
         val colW = (PAGE_WIDTH - MARGIN * 2) / 3f
-        drawSummaryCell(canvas, "PEMASUKAN", MoneyFormatter.format(model.totalIncome), MARGIN, y, colW, mint, bodyBold, label)
-        drawSummaryCell(canvas, "PENGELUARAN", MoneyFormatter.format(model.totalExpense), MARGIN + colW, y, colW, coral, bodyBold, label)
+        drawSummaryCell(canvas, "PEMASUKAN", MoneyFormatter.format(model.totalIncome), MARGIN + 12f, y, colW - 12f, mint, bodyBold, label)
+        drawSummaryCell(canvas, "PENGELUARAN", MoneyFormatter.format(model.totalExpense), MARGIN + colW, y, colW, rose, bodyBold, label)
         drawSummaryCell(
             canvas, "SISA BERSIH", MoneyFormatter.format(model.netBalance),
-            MARGIN + colW * 2, y, colW, ink, bodyBold, label, alignRight = true
+            MARGIN + colW * 2, y, colW - 12f, if (model.netBalance < 0) rose else ink, bodyBold, label, alignRight = true
         )
 
-        y += 46f
-        canvas.drawLine(MARGIN, y, PAGE_WIDTH - MARGIN, y, paint(hairline, 0.8f))
+        y += 54f
 
-        // ---------- Period stats ----------
-        y += 24f
+        // Period stats
         canvas.drawText("RINGKASAN PERIODE", MARGIN, y, label)
-        y += 18f
+        y += 20f
         val stats = listOf(
             "Rata-rata pengeluaran / hari" to MoneyFormatter.format(model.avgExpensePerDay),
             "Hari ada pengeluaran" to "${model.activeDays} dari ${model.elapsedDays} hari",
@@ -122,45 +153,45 @@ object ReportPdfExporter {
             "Rasio tabungan" to "${model.savingsRatioPercent}% dari pemasukan"
         )
         stats.forEach { (name, value) ->
-            canvas.drawText(name, MARGIN, y, body)
+            canvas.drawText(name, MARGIN, y, bodyPaint)
             drawRight(canvas, value, PAGE_WIDTH - MARGIN, y, bodyBold)
             y += 17f
         }
 
-        // ---------- Daily rhythm chart ----------
+        // Daily rhythm
         if (model.dailyExpenses.isNotEmpty()) {
-            y += 18f
+            y += 22f
             canvas.drawText("POLA PENGELUARAN HARIAN", MARGIN, y, label)
-            y += 12f
-            drawDailyChart(canvas, model.dailyExpenses, y, body, label)
-            y += 132f
+            y += 14f
+            drawDailyChart(canvas, model.dailyExpenses, y, label)
+            y += 128f
         }
 
-        // ---------- Category composition ----------
+        // Category composition
         if (model.categories.isNotEmpty()) {
-            y += 12f
+            y += 10f
             canvas.drawText("KOMPOSISI PENGELUARAN", MARGIN, y, label)
-            y += 16f
+            y += 18f
             val barLeft = MARGIN
             val barRight = PAGE_WIDTH - MARGIN
             model.categories.take(8).forEach { line ->
-                canvas.drawText(line.name, barLeft, y, body)
+                canvas.drawText(line.name, barLeft, y, bodyPaint)
                 drawRight(canvas, "${line.percent}% · ${MoneyFormatter.format(line.amount)}", barRight, y, bodyBold)
                 y += 8f
-                canvas.drawRoundRect(RectF(barLeft, y, barRight, y + 6f), 3f, 3f, paint(Color.parseColor("#EDEAE2"), 1f))
+                canvas.drawRoundRect(RectF(barLeft, y, barRight, y + 6f), 3f, 3f, paint(track, 1f))
                 val width = (barRight - barLeft) * (line.percent.coerceIn(0, 100) / 100f)
                 if (width > 0f) {
-                    canvas.drawRoundRect(RectF(barLeft, y, barLeft + maxOf(width, 3f), y + 6f), 3f, 3f, paint(coral, 1f))
+                    canvas.drawRoundRect(RectF(barLeft, y, barLeft + maxOf(width, 3f), y + 6f), 3f, 3f, paint(indigo, 1f))
                 }
                 y += 20f
             }
         }
 
-        // ---------- Saldo ----------
+        // Balances
         if (model.balances.isNotEmpty() || model.balanceTotal != 0L) {
-            y += 8f
-            canvas.drawText("SISA SALDO", MARGIN, y, label)
-            y += 18f
+            y += 10f
+            canvas.drawText("SALDO PER AKUN", MARGIN, y, label)
+            y += 14f
             canvas.drawLine(MARGIN, y, PAGE_WIDTH - MARGIN, y, paint(hairline, 0.8f))
             y += 20f
 
@@ -172,36 +203,147 @@ object ReportPdfExporter {
                 y,
                 Paint(bodyBold).apply {
                     textSize = 14f
-                    color = if (model.balanceTotal < 0) coral else mint
+                    color = if (model.balanceTotal < 0) rose else mint
                     typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                 }
             )
             y += 20f
 
             model.balances.forEach { account ->
-                if (y > PAGE_HEIGHT - 60f) return@forEach
-                val name = ellipsize(account.name, body, PAGE_WIDTH - MARGIN * 2 - 120f)
-                canvas.drawText(name, MARGIN, y, body)
+                if (y > FOOTER_TOP - 10f) return@forEach
+                val name = ellipsize(account.name, bodyPaint, PAGE_WIDTH - MARGIN * 2 - 140f)
+                canvas.drawText(name, MARGIN, y, bodyPaint)
                 if (!account.includeInTotal) {
-                    canvas.drawText(
-                        "tidak dihitung",
-                        MARGIN + body.measureText(name) + 6f,
-                        y,
-                        paint(grey, 7.5f)
-                    )
+                    canvas.drawText("tidak dihitung", MARGIN + bodyPaint.measureText(name) + 6f, y, paint(grey, 7.5f))
                 }
                 drawRight(canvas, MoneyFormatter.format(account.amount), PAGE_WIDTH - MARGIN, y, bodyBold)
                 y += 17f
             }
         }
 
-        // ---------- Footer ----------
-        val footerY = PAGE_HEIGHT - 34f
-        canvas.drawLine(MARGIN, footerY - 12f, PAGE_WIDTH - MARGIN, footerY - 12f, paint(hairline, 0.8f))
-        canvas.drawText("Dibuat otomatis oleh KEPENG · data tersimpan lokal di perangkat", MARGIN, footerY, paint(grey, 8f))
-        drawRight(canvas, "Halaman 1", PAGE_WIDTH - MARGIN, footerY, paint(grey, 8f))
-        thin.strokeWidth = 0.8f
-        h2.textSize = 12f
+        drawFooter(canvas, page = 1, totalPages = if (model.transactions.isEmpty()) 1 else 1 + (model.transactions.size + 29) / 30)
+    }
+
+    // ── Page 2+: transaction ledger ───────────────────────────────────────────
+
+    private fun drawLedgerPage(
+        canvas: Canvas,
+        model: ReportPdfModel,
+        rows: List<ReportPdfModel.TransactionLine>,
+        pageNumber: Int,
+        totalPages: Int
+    ) {
+        val label = paint(grey, 8.5f).apply {
+            letterSpacing = 0.12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+        val bodyPaint = paint(body, 9.5f)
+        val bodyBold = paint(ink, 9.5f).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
+
+        // Slimmer header so the ledger gets the page.
+        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 92f, paint(navy, 1f))
+        canvas.drawRect(0f, 92f, PAGE_WIDTH.toFloat(), 95f, paint(indigo, 1f))
+        canvas.drawText("KEPENG", MARGIN, 40f, paint(Color.WHITE, 16f).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            letterSpacing = 0.18f
+        })
+        canvas.drawText("Daftar Transaksi", MARGIN, 62f, paint(Color.parseColor("#C7D2FE"), 10f))
+        drawRight(canvas, model.periodLabel, PAGE_WIDTH - MARGIN, 40f, paint(Color.WHITE, 11f).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        })
+        drawRight(
+            canvas,
+            "${model.transactions.size} transaksi · ${MoneyFormatter.format(model.totalExpense)} keluar",
+            PAGE_WIDTH - MARGIN, 62f, paint(Color.parseColor("#94A3B8"), 8.5f)
+        )
+
+        var y = 122f
+
+        // Column captions
+        canvas.drawText("TANGGAL", MARGIN, y, label)
+        canvas.drawText("KETERANGAN", MARGIN + 74f, y, label)
+        drawRight(canvas, "JUMLAH", PAGE_WIDTH - MARGIN, y, label)
+        y += 8f
+        canvas.drawLine(MARGIN, y, PAGE_WIDTH - MARGIN, y, paint(hairline, 0.8f))
+        y += 18f
+
+        var lastDate: String? = null
+        rows.forEach { row ->
+            if (row.dateLabel != lastDate) {
+                lastDate = row.dateLabel
+                y += 4f
+                canvas.drawText(row.dateLabel.uppercase(Locale("id", "ID")), MARGIN, y, paint(grey, 8f).apply {
+                    letterSpacing = 0.08f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                })
+                y += 15f
+            }
+
+            val amountText = buildString {
+                if (row.isTransfer) append("")
+                else append(if (row.isIncome) "+" else "−")
+                append(MoneyFormatter.format(row.amount))
+            }
+            val amountPaint = Paint(bodyBold).apply {
+                textSize = 9.5f
+                color = when {
+                    row.isTransfer -> indigoDeep
+                    row.isIncome -> mint
+                    else -> rose
+                }
+                textAlign = Paint.Align.RIGHT
+            }
+
+            val titleWidth = PAGE_WIDTH - MARGIN * 2 - 74f - 130f
+            canvas.drawText(
+                ellipsize(row.title, bodyBold, titleWidth),
+                MARGIN + 74f, y, bodyBold
+            )
+            canvas.drawText(amountText, PAGE_WIDTH - MARGIN, y, amountPaint)
+            y += 12f
+            if (row.subtitle.isNotBlank()) {
+                canvas.drawText(ellipsize(row.subtitle, bodyPaint, titleWidth), MARGIN + 74f, y, paint(grey, 8f))
+            }
+            y += 14f
+            canvas.drawLine(MARGIN, y - 5f, PAGE_WIDTH - MARGIN, y - 5f, paint(Color.parseColor("#F1F3F8"), 0.6f))
+            y += 6f
+        }
+
+        drawFooter(canvas, pageNumber, totalPages)
+    }
+
+    // ── Shared pieces ─────────────────────────────────────────────────────────
+
+    private fun drawHeader(canvas: Canvas, model: ReportPdfModel) {
+        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 132f, paint(navy, 1f))
+        canvas.drawRect(0f, 132f, PAGE_WIDTH.toFloat(), 136f, paint(indigo, 1f))
+
+        canvas.drawText("KEPENG", MARGIN, 52f, paint(Color.WHITE, 22f).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            letterSpacing = 0.18f
+        })
+        canvas.drawText("Laporan Keuangan", MARGIN, 72f, paint(Color.parseColor("#94A3B8"), 10f))
+        canvas.drawText(model.periodLabel, MARGIN, 102f, paint(Color.WHITE, 14f).apply {
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        })
+
+        val printedAt = SimpleDateFormat("d MMM yyyy · HH:mm", Locale("id", "ID")).format(Date())
+        drawRight(canvas, "Dicetak $printedAt", PAGE_WIDTH - MARGIN, 72f, paint(Color.parseColor("#94A3B8"), 8.5f))
+        drawRight(
+            canvas,
+            "${model.periodStartLabel} – ${model.periodEndLabel}",
+            PAGE_WIDTH - MARGIN, 102f,
+            paint(Color.parseColor("#C7D2FE"), 9f)
+        )
+    }
+
+    private fun drawFooter(canvas: Canvas, page: Int, totalPages: Int) {
+        canvas.drawLine(MARGIN, FOOTER_TOP, PAGE_WIDTH - MARGIN, FOOTER_TOP, paint(hairline, 0.8f))
+        canvas.drawText(
+            "Dibuat otomatis oleh KEPENG · data tersimpan lokal di perangkat",
+            MARGIN, FOOTER_TOP + 14f, paint(grey, 8f)
+        )
+        drawRight(canvas, "Halaman $page dari $totalPages", PAGE_WIDTH - MARGIN, FOOTER_TOP + 14f, paint(grey, 8f))
     }
 
     private fun drawSummaryCell(
@@ -231,14 +373,10 @@ object ReportPdfExporter {
         }
     }
 
-    /**
-     * Grafik batang pengeluaran per hari. Tinggi 96 pt, sumbu bawah dengan label tanggal.
-     */
     private fun drawDailyChart(
         canvas: Canvas,
         days: List<ReportPdfModel.DayBar>,
         top: Float,
-        body: Paint,
         labelPaint: Paint
     ) {
         val left = MARGIN
@@ -260,11 +398,10 @@ object ReportPdfExporter {
                 RectF(x, baseline - height, x + barWidth, baseline),
                 barWidth / 2f,
                 barWidth / 2f,
-                paint(if (isPeak) coral else Color.parseColor("#F5B5A8"), 1f)
+                paint(if (isPeak) rose else Color.parseColor("#F0A9A9"), 1f)
             )
         }
 
-        // Sumbu: tanggal 1, tengah, terakhir
         val first = days.first().dayOfMonth
         val last = days.last().dayOfMonth
         val mid = days[days.size / 2].dayOfMonth
@@ -277,9 +414,7 @@ object ReportPdfExporter {
             drawRight(
                 canvas,
                 "Puncak ${peak.dayOfMonth} · ${MoneyFormatter.format(peak.amount)}",
-                right,
-                top + 6f,
-                paint(grey, 8.5f)
+                right, top + 6f, paint(grey, 8.5f)
             )
         }
     }

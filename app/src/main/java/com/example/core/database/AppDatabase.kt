@@ -21,7 +21,7 @@ import java.util.UUID
         Budget::class,
         DebtEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -42,7 +42,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "kepeng_finance.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration()
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
@@ -71,6 +71,11 @@ abstract class AppDatabase : RoomDatabase() {
          * Tabel recurring_rules dibuang dan kolom transactions.recurringRuleId dihilangkan.
          * SQLite di Android 8 (minSdk 26) belum mendukung DROP COLUMN, jadi tabel
          * transactions dibangun ulang tanpa kolom tersebut.
+         *
+         * The rebuild carries the sync columns the entity declares
+         * (deletedAt, syncVersion, firestoreDocId). An earlier revision dropped
+         * them, which made the recreated table disagree with Room's identity
+         * hash and crashed the app on open.
          */
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -90,6 +95,9 @@ abstract class AppDatabase : RoomDatabase() {
                         `debtId` TEXT,
                         `createdAt` INTEGER NOT NULL,
                         `updatedAt` INTEGER NOT NULL,
+                        `deletedAt` INTEGER,
+                        `syncVersion` INTEGER NOT NULL DEFAULT 0,
+                        `firestoreDocId` TEXT,
                         PRIMARY KEY(`id`)
                     )
                     """.trimIndent()
@@ -98,10 +106,79 @@ abstract class AppDatabase : RoomDatabase() {
                     """
                     INSERT INTO `transactions_new`
                         (`id`, `type`, `amount`, `accountId`, `toAccountId`, `categoryId`,
-                         `date`, `note`, `debtId`, `createdAt`, `updatedAt`)
+                         `date`, `note`, `debtId`, `createdAt`, `updatedAt`,
+                         `deletedAt`, `syncVersion`, `firestoreDocId`)
                     SELECT
                         `id`, `type`, `amount`, `accountId`, `toAccountId`, `categoryId`,
-                        `date`, `note`, `debtId`, `createdAt`, `updatedAt`
+                         `date`, `note`, `debtId`, `createdAt`, `updatedAt`,
+                        COALESCE(`deletedAt`, 0), COALESCE(`syncVersion`, 0), `firestoreDocId`
+                    FROM `transactions`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `transactions`")
+                db.execSQL("ALTER TABLE `transactions_new` RENAME TO `transactions`")
+
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_date` ON `transactions` (`date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_accountId_date` ON `transactions` (`accountId`, `date`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_categoryId_date` ON `transactions` (`categoryId`, `date`)")
+            }
+        }
+
+        /**
+         * v4 -> v5: bring existing installs onto the schema the entities declare.
+         *
+         * Two different builds wrote v4: one left `recurringRuleId` in place, the
+         * other rebuilt the table without the sync columns. Neither matches the
+         * entity, so the identity hash check can never pass in place. This
+         * rebuilds `transactions` from whatever columns the device actually has,
+         * keeping every row.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val existing = mutableSetOf<String>()
+                db.query("PRAGMA table_info(`transactions`)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0) existing.add(cursor.getString(nameIndex))
+                    }
+                }
+                fun col(name: String, fallback: String): String =
+                    if (existing.contains(name)) "`$name`" else fallback
+
+                db.execSQL("DROP TABLE IF EXISTS `transactions_new`")
+                db.execSQL(
+                    """
+                    CREATE TABLE `transactions_new` (
+                        `id` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `amount` INTEGER NOT NULL,
+                        `accountId` TEXT NOT NULL,
+                        `toAccountId` TEXT,
+                        `categoryId` TEXT,
+                        `date` INTEGER NOT NULL,
+                        `note` TEXT,
+                        `debtId` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `deletedAt` INTEGER,
+                        `syncVersion` INTEGER NOT NULL,
+                        `firestoreDocId` TEXT,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `transactions_new`
+                        (`id`, `type`, `amount`, `accountId`, `toAccountId`, `categoryId`,
+                         `date`, `note`, `debtId`, `createdAt`, `updatedAt`,
+                         `deletedAt`, `syncVersion`, `firestoreDocId`)
+                    SELECT
+                        `id`, `type`, `amount`, `accountId`, `toAccountId`, `categoryId`,
+                         `date`, `note`, ${col("debtId", "NULL")}, `createdAt`, `updatedAt`,
+                        ${col("deletedAt", "NULL")},
+                        ${col("syncVersion", "0")},
+                        ${col("firestoreDocId", "NULL")}
                     FROM `transactions`
                     """.trimIndent()
                 )
@@ -118,16 +195,13 @@ abstract class AppDatabase : RoomDatabase() {
         // hampir bersamaan; tanpa kunci, cek "sudah ada akun?" bisa lolos dua kali
         // dan akun default terbuat ganda.
         private val seedMutex = Mutex()
-
         suspend fun populateDefaultData(database: AppDatabase) = seedMutex.withLock {
             val categoryDao = database.categoryDao()
             val accountDao = database.accountDao()
-
             if (categoryDao.getCategoryCount() == 0) {
                 val categories = DefaultCategories.getSeedCategories()
                 categoryDao.insertAll(categories)
             }
-
             if (accountDao.getAccountCount() == 0) {
                 val defaultAccounts = listOf(
                     Account(
