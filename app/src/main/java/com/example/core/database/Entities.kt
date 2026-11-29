@@ -1,9 +1,3 @@
-__hermes_ec=$?
-umask 077
-__hermes_snap_tmp=$(mktemp /c/Users/ASUS/AppData/Local/hermes/cache/terminal/hermes-snap-b77f2f5b33b3.sh.tmp.XXXXXXXXXX) && { { ( unset ${!HERMES_SESSION_*} ${!HERMES_CRON_AUTO_DELIVER_*} AI_AGENT HERMES_AGENT HERMES_DELEGATED_CHILD_CONTEXT HERMES_CRON_SESSION ${!HERMES_RPC_*} HERMES_KERNEL_DIR HERMES_UI_SESSION_ID HERMES_CUSTOM_LOCALHOST_20128_52626807_API_KEY ORCA_AGENT_SESSION_ID ORCA_AGENT_SESSION_TOOL_TOKEN ORCA_BOT_TOOLS_TOKEN ORCA_CLI_COMMAND ORCA_ENVIRONMENT ORCA_MCP_TOKEN ORCA_PAIRING_CODE ORCA_REMOTE_PAIRING ORCA_RUNTIME_SOURCE_ID ORCA_RUNTIME_SOURCE_INCARNATION ORCA_RUNTIME_SOURCE_PROFILE_PATH ORCA_STRUCTURED_SESSION ORCA_TERMINAL_HANDLE ORCA_USER_DATA_PATH 2>/dev/null; builtin export -n SHELLOPTS BASHOPTS 2>/dev/null; export -p; ) || true; } >| "$__hermes_snap_tmp" && mv -f "$__hermes_snap_tmp" /c/Users/ASUS/AppData/Local/hermes/cache/terminal/hermes-snap-b77f2f5b33b3.sh; } 2>/dev/null || rm -f "$__hermes_snap_tmp" 2>/dev/null || true
-printf '\n__HERMES_PIPE_b77f2f5b33b3__%s__HERMES_PIPE_b77f2f5b33b3__\n' "${__hermes_ps[*]-}"
-printf '\n__HERMES_CWD_b77f2f5b33b3__%s__HERMES_CWD_b77f2f5b33b3__\n' "$(pwd -P)"
-exit $__hermes_ec
 package com.example.core.database
 
 import androidx.room.Entity
