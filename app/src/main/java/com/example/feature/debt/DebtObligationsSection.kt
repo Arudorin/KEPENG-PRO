@@ -42,7 +42,6 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -62,9 +61,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.database.AccountWithBalance
@@ -72,22 +74,28 @@ import com.example.core.database.DebtEntity
 import com.example.core.database.DebtType
 import com.example.core.money.MoneyFormatter
 import com.example.core.time.DateUtils
-import com.example.core.ui.GlassCard
 import com.example.core.ui.NumericKeypad
 import com.example.core.ui.TacticalButton
-import com.example.ui.theme.BackgroundRoot
+import com.example.ui.theme.AuroraAmount
+import com.example.ui.theme.AuroraMeter
+import com.example.ui.theme.GlassChip
+import com.example.ui.theme.GlassFillHero
+import com.example.ui.theme.GlassIconTile
+import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.NeonCrimson
-import com.example.ui.theme.OnAccent
-import com.example.ui.theme.OutlineHairline
-import com.example.ui.theme.SpaceGrotesk
-import com.example.ui.theme.SurfaceElevated
-import com.example.ui.theme.SurfaceHighlight
-import com.example.ui.theme.SurfaceInput
+import com.example.ui.theme.PlusJakartaSans
+import com.example.ui.theme.PrimaryAccent
+import com.example.ui.theme.PrimaryAccentHover
+import com.example.ui.theme.SectionLabel
+import com.example.ui.theme.StrokeAccentStrong
+import com.example.ui.theme.StrokeSubtle
+import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.TacticalMint
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.WarningAmber
+import com.example.ui.theme.accentFill
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -127,6 +135,71 @@ fun calculateDebtTotals(debts: List<DebtEntity>): DebtTotals {
 fun filterDebts(debts: List<DebtEntity>, filter: DebtFilter): List<DebtEntity> =
     if (filter == DebtFilter.ALL) debts else debts.filter { it.type == filter.key }
 
+/** Warna semantik per jenis kewajiban. */
+private fun debtTypeColor(type: String): Color = when (type) {
+    DebtType.HUTANG.name -> NeonCrimson
+    DebtType.PIUTANG.name -> TacticalMint
+    DebtType.CICILAN.name -> WarningAmber
+    else -> TextPrimary
+}
+
+private fun debtTypeLabel(type: String): String = when (type) {
+    DebtType.HUTANG.name -> "Hutang"
+    DebtType.PIUTANG.name -> "Piutang"
+    DebtType.CICILAN.name -> "Cicilan"
+    else -> type
+}
+
+/** Label kecil bertinta: latar 12% + border 22% dari warna jenisnya. */
+@Composable
+private fun DebtTypeTag(text: String, tint: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(tint.copy(alpha = 0.12f))
+            .border(1.dp, tint.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = text.uppercase(),
+            color = tint,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            fontFamily = PlusJakartaSans,
+            fontSize = 10.sp
+        )
+    }
+}
+
+/**
+ * Meter progres kewajiban. Memakai `AuroraMeter` untuk kewajiban berjalan;
+ * kewajiban yang sudah lunas tampil penuh dengan `TacticalMint` (AuroraMeter
+ * tidak punya parameter warna, jadi jalur lunas digambar lokal).
+ */
+@Composable
+private fun DebtProgressMeter(ratio: Float, settled: Boolean) {
+    if (!settled) {
+        AuroraMeter(progress = ratio, height = 6.dp)
+        return
+    }
+    val shape = RoundedCornerShape(9999.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.07f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(shape)
+                .background(TacticalMint)
+        )
+    }
+}
+
 /**
  * Baris chip filter jenis kewajiban (Semua / Hutang / Piutang / Cicilan).
  */
@@ -137,31 +210,22 @@ fun DebtFilterChips(
     modifier: Modifier = Modifier
 ) {
     LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(end = 20.dp),
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
     ) {
         items(DebtFilter.entries) { filter ->
-            val isSelected = selectedFilter == filter
             Box(
-                modifier = Modifier
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(9999.dp))
-                    .background(if (isSelected) NeonCrimson else SurfaceElevated)
-                    .border(1.dp, if (isSelected) NeonCrimson else OutlineHairline, RoundedCornerShape(9999.dp))
-                    .clickable { onFilterSelected(filter) }
-                    .padding(horizontal = 18.dp)
-                    .testTag("filter_debt_${filter.key}"),
+                modifier = Modifier.height(44.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = filter.label,
-                    fontFamily = SpaceGrotesk,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (isSelected) OnAccent else TextSecondary,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                GlassChip(
+                    label = filter.label,
+                    selected = selectedFilter == filter,
+                    onClick = { onFilterSelected(filter) },
+                    modifier = Modifier.testTag("filter_debt_${filter.key}")
                 )
             }
         }
@@ -200,17 +264,17 @@ fun AddDebtWizard(
     }
 
     Scaffold(
-        containerColor = BackgroundRoot,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {
                     Column {
                         Text(
                             text = "Tambah Anggaran & Kewajiban",
-                            fontFamily = SpaceGrotesk,
+                            fontFamily = PlusJakartaSans,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary,
-                            fontSize = 20.sp
+                            fontSize = 17.sp
                         )
                         Text(
                             text = when (step) {
@@ -219,8 +283,8 @@ fun AddDebtWizard(
                                 else -> "Langkah 3/3: Detail Pihak & Simpan"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                            fontFamily = SpaceGrotesk
+                            color = TextTertiary,
+                            fontSize = 11.5.sp
                         )
                     }
                 },
@@ -235,7 +299,7 @@ fun AddDebtWizard(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = BackgroundRoot)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
         }
     ) { innerPadding ->
@@ -266,123 +330,48 @@ fun AddDebtWizard(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
                             text = "Pilih jenis kewajiban keuangan:",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = TextPrimary,
-                            fontFamily = SpaceGrotesk
+                            fontFamily = PlusJakartaSans
                         )
 
-                        // Cicilan Barang
-                        GlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    selectedType = DebtType.CICILAN
-                                    step = 2
-                                },
-                            cornerRadius = 16,
-                            borderColor = WarningAmber.copy(alpha = 0.5f)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(20.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(WarningAmber.copy(alpha = 0.15f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.CreditCard, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(28.dp))
-                                }
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Cicilan Barang / Angsuran", fontFamily = SpaceGrotesk, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text("Kredit motor, laptop, ponsel, atau KPR bulanan", style = MaterialTheme.typography.bodySmall, color = TextSecondary, fontFamily = SpaceGrotesk)
-                                }
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+                        DebtTypeOption(
+                            icon = Icons.Default.CreditCard,
+                            tint = WarningAmber,
+                            title = "Cicilan Barang / Angsuran",
+                            subtitle = "Kredit motor, laptop, ponsel, atau KPR bulanan",
+                            onClick = {
+                                selectedType = DebtType.CICILAN
+                                step = 2
                             }
-                        }
+                        )
 
-                        // Hutang Saya
-                        GlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    selectedType = DebtType.HUTANG
-                                    step = 2
-                                },
-                            cornerRadius = 16,
-                            borderColor = NeonCrimson.copy(alpha = 0.5f)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(20.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(NeonCrimson.copy(alpha = 0.15f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.Payments, contentDescription = null, tint = NeonCrimson, modifier = Modifier.size(28.dp))
-                                }
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Hutang Saya", fontFamily = SpaceGrotesk, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text("Uang yang Anda pinjam dari teman, bank, atau pihak lain", style = MaterialTheme.typography.bodySmall, color = TextSecondary, fontFamily = SpaceGrotesk)
-                                }
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+                        DebtTypeOption(
+                            icon = Icons.Default.Payments,
+                            tint = NeonCrimson,
+                            title = "Hutang Saya",
+                            subtitle = "Uang yang Anda pinjam dari teman, bank, atau pihak lain",
+                            onClick = {
+                                selectedType = DebtType.HUTANG
+                                step = 2
                             }
-                        }
+                        )
 
-                        // Piutang
-                        GlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    selectedType = DebtType.PIUTANG
-                                    step = 2
-                                },
-                            cornerRadius = 16,
-                            borderColor = TacticalMint.copy(alpha = 0.5f)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(20.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(TacticalMint.copy(alpha = 0.15f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.Person, contentDescription = null, tint = TacticalMint, modifier = Modifier.size(28.dp))
-                                }
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Piutang (Uang Saya)", fontFamily = SpaceGrotesk, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text("Uang Anda yang dipinjam orang lain dan perlu ditagih", style = MaterialTheme.typography.bodySmall, color = TextSecondary, fontFamily = SpaceGrotesk)
-                                }
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+                        DebtTypeOption(
+                            icon = Icons.Default.Person,
+                            tint = TacticalMint,
+                            title = "Piutang (Uang Saya)",
+                            subtitle = "Uang Anda yang dipinjam orang lain dan perlu ditagih",
+                            onClick = {
+                                selectedType = DebtType.PIUTANG
+                                step = 2
                             }
-                        }
+                        )
                     }
 
                     // LANGKAH 2: Masukkan Nominal & Tenor
@@ -391,29 +380,30 @@ fun AddDebtWizard(
                             modifier = Modifier
                                 .weight(1f)
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             // Amount Card
-                            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18) {
+                            GlassSurface(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 20.dp,
+                                borderColor = StrokeAccentStrong,
+                                fill = GlassFillHero,
+                                glow = PrimaryAccent
+                            ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(20.dp),
+                                        .padding(horizontal = 16.dp, vertical = 17.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Text(
-                                        text = "TOTAL POKOK ${selectedType.displayName.uppercase()}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = SpaceGrotesk
+                                    SectionLabel(
+                                        "Total pokok ${selectedType.displayName}",
+                                        color = TextSecondary
                                     )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Text(
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    AuroraAmount(
                                         text = MoneyFormatter.format(amount),
-                                        fontFamily = SpaceGrotesk,
-                                        fontSize = 36.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 30,
                                         color = when (selectedType) {
                                             DebtType.HUTANG -> NeonCrimson
                                             DebtType.PIUTANG -> TacticalMint
@@ -427,8 +417,8 @@ fun AddDebtWizard(
                                             text = "Estimasi: ${MoneyFormatter.format(perMonth)} / bulan (${tenorMonths}x)",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TacticalMint,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = SpaceGrotesk
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 11.sp
                                         )
                                     }
                                 }
@@ -436,13 +426,7 @@ fun AddDebtWizard(
 
                             // Tenor Selector if Cicilan
                             if (selectedType == DebtType.CICILAN) {
-                                Text(
-                                    text = "PILIH DURASI / TENOR ANGSURAN",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = SpaceGrotesk
-                                )
+                                SectionLabel("Pilih durasi / tenor angsuran")
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -452,18 +436,25 @@ fun AddDebtWizard(
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .height(44.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (isSelected) WarningAmber.copy(alpha = 0.2f) else SurfaceElevated)
-                                                .border(1.dp, if (isSelected) WarningAmber else OutlineHairline, RoundedCornerShape(10.dp))
+                                                .height(42.dp)
+                                                .clip(RoundedCornerShape(11.dp))
+                                                .then(
+                                                    if (isSelected) Modifier.background(accentFill())
+                                                    else Modifier.background(Color.White.copy(alpha = 0.03f))
+                                                )
+                                                .then(
+                                                    if (isSelected) Modifier.border(1.dp, StrokeAccentStrong, RoundedCornerShape(11.dp))
+                                                    else Modifier.border(1.dp, StrokeSubtle, RoundedCornerShape(11.dp))
+                                                )
                                                 .clickable { tenorMonths = t },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
                                                 text = "${t} Bln",
-                                                fontFamily = SpaceGrotesk,
+                                                fontFamily = PlusJakartaSans,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isSelected) WarningAmber else TextPrimary
+                                                color = if (isSelected) TextPrimary else TextSecondary,
+                                                fontSize = 12.sp
                                             )
                                         }
                                     }
@@ -504,99 +495,89 @@ fun AddDebtWizard(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         // Summary Capsule
-                        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 14) {
+                        GlassSurface(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 16.dp
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
+                                    .padding(14.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column {
-                                    Text(selectedType.displayName, style = MaterialTheme.typography.bodySmall, color = TextSecondary, fontFamily = SpaceGrotesk)
-                                    Text(MoneyFormatter.format(amount), fontFamily = SpaceGrotesk, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                    SectionLabel(selectedType.displayName)
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    AuroraAmount(
+                                        text = MoneyFormatter.format(amount),
+                                        fontSize = 20
+                                    )
                                 }
                                 if (selectedType == DebtType.CICILAN) {
-                                    Text("${tenorMonths} Bulan", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, color = WarningAmber)
+                                    DebtTypeTag(
+                                        text = "${tenorMonths} Bulan",
+                                        tint = WarningAmber
+                                    )
                                 }
                             }
                         }
 
                         // Title
-                        OutlinedTextField(
+                        DebtTextField(
                             value = title,
                             onValueChange = { title = it },
-                            label = { Text("Judul (misal: Cicilan Motor Vario, Pinjaman Bank)", color = TextSecondary, fontFamily = SpaceGrotesk) },
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                focusedBorderColor = NeonCrimson,
-                                unfocusedBorderColor = OutlineHairline,
-                                focusedContainerColor = SurfaceInput,
-                                unfocusedContainerColor = SurfaceInput
-                            ),
-                            modifier = Modifier.fillMaxWidth()
+                            label = "Judul (misal: Cicilan Motor Vario, Pinjaman Bank)"
                         )
 
                         // Contact Person
-                        OutlinedTextField(
+                        DebtTextField(
                             value = contactPerson,
                             onValueChange = { contactPerson = it },
-                            label = { Text("Pihak / Lembaga (misal: FIF, Andi, BCA)", color = TextSecondary, fontFamily = SpaceGrotesk) },
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                focusedBorderColor = NeonCrimson,
-                                unfocusedBorderColor = OutlineHairline,
-                                focusedContainerColor = SurfaceInput,
-                                unfocusedContainerColor = SurfaceInput
-                            ),
-                            modifier = Modifier.fillMaxWidth()
+                            label = "Pihak / Lembaga (misal: FIF, Andi, BCA)"
                         )
 
                         // Due Date Picker Button
-                        Text("TANGGAL JATUH TEMPO", style = MaterialTheme.typography.labelSmall, color = TextSecondary, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk)
+                        SectionLabel("Tanggal jatuh tempo")
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(SurfaceInput)
-                                .border(1.dp, OutlineHairline, RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.045f))
+                                .border(1.dp, StrokeSubtle, RoundedCornerShape(12.dp))
                                 .clickable { showDatePicker = true }
                                 .padding(horizontal = 14.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.CalendarToday, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+                                Icon(
+                                    Icons.Default.CalendarToday,
+                                    contentDescription = null,
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Spacer(modifier = Modifier.width(10.dp))
-                                Text(DateUtils.formatDisplayDate(selectedDate), color = TextPrimary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = DateUtils.formatDisplayDate(selectedDate),
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 13.sp
+                                )
                             }
                         }
 
                         // Note Input
-                        OutlinedTextField(
+                        DebtTextField(
                             value = note,
                             onValueChange = { note = it },
-                            label = { Text("Catatan Tambahan (opsional)", color = TextSecondary, fontFamily = SpaceGrotesk) },
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                focusedBorderColor = NeonCrimson,
-                                unfocusedBorderColor = OutlineHairline,
-                                focusedContainerColor = SurfaceInput,
-                                unfocusedContainerColor = SurfaceInput
-                            ),
-                            modifier = Modifier.fillMaxWidth()
+                            label = "Catatan Tambahan (opsional)"
                         )
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
 
                         // Save Button (56dp)
                         TacticalButton(
@@ -647,12 +628,12 @@ fun AddDebtWizard(
                         }
                         showDatePicker = false
                     }) {
-                        Text("Pilih", color = NeonCrimson, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk)
+                        Text("Pilih", color = PrimaryAccentHover, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showDatePicker = false }) {
-                        Text("Batal", color = TextSecondary, fontFamily = SpaceGrotesk)
+                        Text("Batal", color = TextSecondary)
                     }
                 }
             ) {
@@ -660,6 +641,88 @@ fun AddDebtWizard(
             }
         }
     }
+}
+
+/** Kartu pilihan jenis kewajiban pada langkah 1 wizard. */
+@Composable
+private fun DebtTypeOption(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    GlassSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        cornerRadius = 16.dp,
+        borderColor = tint.copy(alpha = 0.22f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            GlassIconTile(
+                icon = icon,
+                tint = tint,
+                size = 48.dp,
+                cornerRadius = 14.dp,
+                iconSize = 24.dp
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontFamily = PlusJakartaSans,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextTertiary,
+                    fontSize = 11.sp
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = TextTertiary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+/** Text field glass standar untuk form kewajiban. */
+@Composable
+private fun DebtTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label, color = TextSecondary, fontSize = 12.sp) },
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = TextPrimary,
+            unfocusedTextColor = TextPrimary,
+            focusedBorderColor = PrimaryAccent,
+            unfocusedBorderColor = StrokeSubtle,
+            focusedContainerColor = Color.White.copy(alpha = 0.045f),
+            unfocusedContainerColor = Color.White.copy(alpha = 0.045f)
+        ),
+        modifier = modifier.fillMaxWidth()
+    )
 }
 
 @Composable
@@ -672,67 +735,27 @@ fun DebtItemCard(
     val ratio = if (debt.totalAmount > 0) (debt.paidAmount.toFloat() / debt.totalAmount.toFloat()).coerceIn(0f, 1f) else 0f
     val percentage = ((ratio) * 100).toInt()
 
-    val typeColor = when (debt.type) {
-        DebtType.HUTANG.name -> NeonCrimson
-        DebtType.PIUTANG.name -> TacticalMint
-        DebtType.CICILAN.name -> WarningAmber
-        else -> TextPrimary
-    }
+    val typeColor = debtTypeColor(debt.type)
+    val typeLabel = debtTypeLabel(debt.type)
 
-    val typeLabel = when (debt.type) {
-        DebtType.HUTANG.name -> "Hutang"
-        DebtType.PIUTANG.name -> "Piutang"
-        DebtType.CICILAN.name -> "Cicilan"
-        else -> debt.type
-    }
-
-    GlassCard(
+    GlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 16,
-        borderColor = if (debt.isSettled) TacticalMint.copy(alpha = 0.4f) else OutlineHairline
+        cornerRadius = 16.dp,
+        borderColor = if (debt.isSettled) TacticalMint.copy(alpha = 0.22f) else StrokeSubtle
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(typeColor.copy(alpha = 0.15f))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = typeLabel.uppercase(),
-                                color = typeColor,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = SpaceGrotesk,
-                                fontSize = 10.sp
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
+                        DebtTypeTag(text = typeLabel, tint = typeColor)
 
                         if (debt.isSettled) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(TacticalMint.copy(alpha = 0.15f))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = "LUNAS",
-                                    color = TacticalMint,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = SpaceGrotesk,
-                                    fontSize = 10.sp
-                                )
-                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            DebtTypeTag(text = "Lunas", tint = TacticalMint)
                         }
                     }
 
@@ -740,10 +763,12 @@ fun DebtItemCard(
 
                     Text(
                         text = debt.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = TextPrimary,
-                        fontFamily = SpaceGrotesk
+                        fontFamily = PlusJakartaSans,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     if (!debt.contactPerson.isNullOrBlank()) {
@@ -752,34 +777,34 @@ fun DebtItemCard(
                                 imageVector = Icons.Default.Person,
                                 contentDescription = null,
                                 tint = TextTertiary,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = debt.contactPerson,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                                fontSize = 12.sp,
-                                fontFamily = SpaceGrotesk
+                                color = TextTertiary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
 
+                Spacer(modifier = Modifier.width(10.dp))
+
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = if (debt.isSettled) "Lunas" else "Sisa ${MoneyFormatter.format(remaining)}",
-                        fontFamily = SpaceGrotesk,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (debt.isSettled) TacticalMint else typeColor
-                    )
+                    if (debt.isSettled) {
+                        AuroraAmount(text = "Lunas", fontSize = 15, color = TacticalMint)
+                    } else {
+                        AuroraAmount(text = MoneyFormatter.format(remaining), fontSize = 15, color = typeColor)
+                    }
                     Text(
                         text = "Total ${MoneyFormatter.format(debt.totalAmount)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextTertiary,
-                        fontSize = 11.sp,
-                        fontFamily = SpaceGrotesk
+                        fontSize = 10.5.sp
                     )
                 }
             }
@@ -787,15 +812,7 @@ fun DebtItemCard(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Progress bar
-            LinearProgressIndicator(
-                progress = { ratio },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = typeColor,
-                trackColor = SurfaceHighlight
-            )
+            DebtProgressMeter(ratio = ratio, settled = debt.isSettled)
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -805,41 +822,49 @@ fun DebtItemCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "$percentage% terbayar",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 12.sp
-                )
+                Column {
+                    Text(
+                        text = "Terbayar ${MoneyFormatter.format(debt.paidAmount)} / " +
+                            MoneyFormatter.format(debt.totalAmount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextTertiary,
+                        fontSize = 10.5.sp
+                    )
+                    Text(
+                        text = "$percentage% terbayar",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (debt.isSettled) TacticalMint else TextSecondary,
+                        fontSize = 10.5.sp
+                    )
+                }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!debt.isSettled) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(SurfaceElevated)
-                                .border(1.dp, OutlineHairline, RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(accentFill())
+                                .border(1.dp, StrokeAccentStrong, RoundedCornerShape(10.dp))
                                 .clickable { onPay() }
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
                         ) {
                             Text(
                                 text = "Bayar / Cicil",
-                                color = NeonCrimson,
-                                fontFamily = SpaceGrotesk,
+                                color = PrimaryAccentHover,
+                                fontFamily = PlusJakartaSans,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                fontSize = 11.5.sp
                             )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                     }
 
-                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Hapus",
                             tint = TextTertiary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -868,11 +893,14 @@ fun PaymentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = SurfaceElevated,
+        containerColor = SurfaceContainerHigh,
+        shape = RoundedCornerShape(20.dp),
+        titleContentColor = TextPrimary,
+        textContentColor = TextSecondary,
         title = {
             Text(
                 text = "Catat Pembayaran",
-                fontFamily = SpaceGrotesk,
+                fontFamily = PlusJakartaSans,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
             )
@@ -883,7 +911,7 @@ fun PaymentDialog(
                     text = "Sisa yang harus dibayar: ${MoneyFormatter.format(remaining)}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
-                    fontFamily = SpaceGrotesk
+                    fontSize = 12.5.sp
                 )
 
                 // Quick full pay or monthly pay
@@ -891,35 +919,38 @@ fun PaymentDialog(
                     if (debt.monthlyPayment > 0) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(SurfaceElevated)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(WarningAmber.copy(alpha = 0.12f))
+                                .border(1.dp, WarningAmber.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
                                 .clickable { amountText = debt.monthlyPayment.toString() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Text("1x Angsuran", color = WarningAmber, fontSize = 11.sp, fontFamily = SpaceGrotesk)
+                            Text("1x Angsuran", color = WarningAmber, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(SurfaceElevated)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(TacticalMint.copy(alpha = 0.12f))
+                            .border(1.dp, TacticalMint.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
                             .clickable { amountText = remaining.toString() }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
-                        Text("Lunasi Semua", color = TacticalMint, fontSize = 11.sp, fontFamily = SpaceGrotesk)
+                        Text("Lunasi Semua", color = TacticalMint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { input -> amountText = input.filter { it.isDigit() }.take(12) },
-                    label = { Text("Nominal pembayaran", color = TextSecondary, fontFamily = SpaceGrotesk) },
+                    label = { Text("Nominal pembayaran", color = TextSecondary, fontSize = 12.sp) },
                     leadingIcon = {
-                        Text("Rp", color = TextSecondary, fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold)
+                        Text("Rp", color = TextSecondary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     isError = paymentAmount > remaining,
+                    shape = RoundedCornerShape(12.dp),
                     supportingText = {
                         Text(
                             text = if (paymentAmount > remaining) {
@@ -928,46 +959,45 @@ fun PaymentDialog(
                                 "Maksimal ${MoneyFormatter.format(remaining)}"
                             },
                             color = if (paymentAmount > remaining) NeonCrimson else TextTertiary,
-                            fontFamily = SpaceGrotesk,
                             fontSize = 11.sp
                         )
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = NeonCrimson,
-                        unfocusedTextColor = NeonCrimson,
-                        focusedBorderColor = NeonCrimson,
-                        unfocusedBorderColor = OutlineHairline,
-                        focusedContainerColor = SurfaceInput,
-                        unfocusedContainerColor = SurfaceInput
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        focusedBorderColor = PrimaryAccent,
+                        unfocusedBorderColor = StrokeSubtle,
+                        focusedContainerColor = Color.White.copy(alpha = 0.045f),
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.045f)
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 // Select Account
-                Text(
-                    text = "POTONG DARI AKUN:",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = SpaceGrotesk
-                )
+                SectionLabel("Potong dari akun")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(accounts) { acc ->
                         val isSelected = selectedAccountId == acc.id
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isSelected) NeonCrimson.copy(alpha = 0.2f) else SurfaceElevated)
-                                .border(1.dp, if (isSelected) NeonCrimson else OutlineHairline, RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
+                                .then(
+                                    if (isSelected) Modifier.background(accentFill())
+                                    else Modifier.background(Color.White.copy(alpha = 0.03f))
+                                )
+                                .then(
+                                    if (isSelected) Modifier.border(1.dp, StrokeAccentStrong, RoundedCornerShape(10.dp))
+                                    else Modifier.border(1.dp, StrokeSubtle, RoundedCornerShape(10.dp))
+                                )
                                 .clickable { selectedAccountId = acc.id }
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             Text(
                                 text = acc.name,
-                                color = if (isSelected) NeonCrimson else TextPrimary,
-                                fontFamily = SpaceGrotesk,
+                                color = if (isSelected) TextPrimary else TextSecondary,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
                             )
                         }
                     }
@@ -977,15 +1007,16 @@ fun PaymentDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Keterangan", color = TextSecondary, fontFamily = SpaceGrotesk) },
+                    label = { Text("Keterangan", color = TextSecondary, fontSize = 12.sp) },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary,
-                        focusedBorderColor = NeonCrimson,
-                        unfocusedBorderColor = OutlineHairline,
-                        focusedContainerColor = SurfaceInput,
-                        unfocusedContainerColor = SurfaceInput
+                        focusedBorderColor = PrimaryAccent,
+                        unfocusedBorderColor = StrokeSubtle,
+                        focusedContainerColor = Color.White.copy(alpha = 0.045f),
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.045f)
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -999,12 +1030,12 @@ fun PaymentDialog(
                     }
                 }
             ) {
-                Text("Bayar Sekarang", color = NeonCrimson, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk)
+                Text("Bayar Sekarang", color = PrimaryAccentHover, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal", color = TextSecondary, fontFamily = SpaceGrotesk)
+                Text("Batal", color = TextSecondary)
             }
         }
     )

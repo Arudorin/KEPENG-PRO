@@ -130,20 +130,24 @@ fun MainApp(viewModel: MainViewModel) {
     // If lock is enabled and not unlocked yet
     val pin = appPin
     if (isAppLockEnabled && !isUnlocked && !pin.isNullOrBlank()) {
-        PinLockScreen(
-            correctPin = pin!!,
-            onUnlocked = { viewModel.unlockApp() }
-        )
+        AmbientBackground {
+            PinLockScreen(
+                correctPin = pin!!,
+                onUnlocked = { viewModel.unlockApp() }
+            )
+        }
         return
     }
 
     // If onboarding not completed yet
     if (!isOnboardingDone) {
-        OnboardingScreen(
-            onComplete = { startDay, accountName, initialBalance ->
-                viewModel.completeOnboarding(startDay, accountName, initialBalance)
-            }
-        )
+        AmbientBackground {
+            OnboardingScreen(
+                onComplete = { startDay, accountName, initialBalance ->
+                    viewModel.completeOnboarding(startDay, accountName, initialBalance)
+                }
+            )
+        }
         return
     }
 
@@ -158,6 +162,7 @@ fun MainApp(viewModel: MainViewModel) {
         val lastUsedAcc by viewModel.lastUsedAccountId.collectAsStateWithLifecycle()
         val lastUsedCat by viewModel.lastUsedCategoryId.collectAsStateWithLifecycle()
 
+        AmbientBackground {
         TransactionFormScreen(
             accounts = activeAccounts,
             categories = allCategories,
@@ -187,6 +192,7 @@ fun MainApp(viewModel: MainViewModel) {
                 transactionToEdit = null
             }
         )
+        }
         return
     }
 
@@ -196,6 +202,7 @@ fun MainApp(viewModel: MainViewModel) {
 
         BackHandler { isAccountsOpen = false }
 
+        AmbientBackground {
         AccountListScreen(
             accounts = allAccounts,
             onAddAccount = { acc -> viewModel.addAccount(acc) },
@@ -205,6 +212,7 @@ fun MainApp(viewModel: MainViewModel) {
             onDeleteAccountPermanently = { accId -> viewModel.deleteAccountPermanently(accId) },
             onReconcile = { accId, actual -> viewModel.reconcileAccount(accId, actual) }
         )
+        }
         return
     }
 
@@ -215,6 +223,7 @@ fun MainApp(viewModel: MainViewModel) {
 
         BackHandler { isSettingsOpen = false }
 
+        AmbientBackground {
         SettingsScreen(
             startDay = startDay,
             onStartDayChange = { day -> viewModel.setStartDay(day) },
@@ -232,6 +241,7 @@ fun MainApp(viewModel: MainViewModel) {
             onNavigateAccounts = { isAccountsOpen = true },
             onNavigateBack = { isSettingsOpen = false }
         )
+        }
         return
     }
 

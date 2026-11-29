@@ -206,9 +206,16 @@ fun accentFill(strength: Float = 1f): Brush = Brush.linearGradient(
 
 // ── Gradient strokes / accents ────────────────────────────────────────────────
 
-/** Indigo → cyan sweep used on primary buttons, meters, and the logo. */
+/**
+ * Indigo → cyan sweep used on primary buttons, meters, and the logo.
+ *
+ * The cyan end stops at #0E7490 rather than the brighter #06B6D4: white button
+ * labels only reach 2.4:1 against #06B6D4, and 5.4:1 against #0E7490. The
+ * brighter cyan still appears in icons, chips and meters, where no white text
+ * sits on top of it.
+ */
 val AuroraGradient = Brush.linearGradient(
-    colors = listOf(PrimaryAccentMuted, PrimaryAccent, SecondaryAccent)
+    colors = listOf(PrimaryAccentMuted, PrimaryAccent, Color(0xFF0E7490))
 )
 
 /** Text-safe version of the same sweep for big numerals. */

@@ -50,9 +50,11 @@ val HighlightMagenta = Color(0xFFD946EF)
 val HighlightTeal = Color(0xFF14B8A6)
 
 // Text
-val TextPrimary = Color(0xFFF8FAFC)      // Crisp White
-val TextSecondary = Color(0xFF94A3B8)    // Muted Slate Lavender
-val TextMuted = Color(0xFF64748B)        // Dimmed
+val TextPrimary = Color(0xFFF8FAFC)      // Crisp White — 18.4:1 on the base background
+val TextSecondary = Color(0xFF94A3B8)    // Muted Slate Lavender — 7.5:1
+// Dimmed captions. Lifted from #64748B, which sat at 3.8:1 on the resting card
+// and failed WCAG AA for the 10–11sp captions it is used for. 5.1:1 on card.
+val TextMuted = Color(0xFF7A89A1)
 
 // Borders: rgba(255,255,255,0.08) → rgba(99,102,241,0.2)
 val BorderSubtle = Color(0x14FFFFFF)     // 8% white
