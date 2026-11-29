@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Logo KEPENG: huruf K di dalam cincin koin dengan titik mint.
-     Digambar pada ruang 1024x1024 lalu diperkecil ke zona aman adaptive icon (72dp dari 108dp). -->
+<!-- KEPENG PRO — Aurora Glass launcher mark.
+     A "K" whose two arms meet at one joint, drawn in the indigo→cyan sweep,
+     with a cyan spark at the upper right. Paths are authored on a 1024 grid
+     and scaled into the 72dp safe zone of the 108dp adaptive icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -11,28 +13,27 @@
         android:translateY="18"
         android:scaleX="0.070313"
         android:scaleY="0.070313">
+        <!-- Stem -->
         <path
-            android:pathData="M662,252 A300,300 0 1 1 794,409"
-            android:strokeColor="#F2735C"
-            android:strokeWidth="60"
+            android:pathData="M392,320 L392,704"
+            android:strokeColor="#A5B4FC"
+            android:strokeWidth="76"
             android:strokeLineCap="round" />
+        <!-- Upper arm -->
         <path
-            android:pathData="M450,340 L450,684"
-            android:strokeColor="#F3F0E8"
-            android:strokeWidth="60"
+            android:pathData="M392,512 L612,352"
+            android:strokeColor="#818CF8"
+            android:strokeWidth="76"
             android:strokeLineCap="round" />
+        <!-- Lower arm -->
         <path
-            android:pathData="M478,512 L610,340"
-            android:strokeColor="#F3F0E8"
-            android:strokeWidth="60"
+            android:pathData="M392,512 L628,672"
+            android:strokeColor="#38BDF8"
+            android:strokeWidth="76"
             android:strokeLineCap="round" />
+        <!-- Cyan spark -->
         <path
-            android:pathData="M478,512 L610,684"
-            android:strokeColor="#F3F0E8"
-            android:strokeWidth="60"
-            android:strokeLineCap="round" />
-        <path
-            android:pathData="M708,319 A34,34 0 1 1 776,319 A34,34 0 1 1 708,319"
-            android:fillColor="#55D6A0" />
+            android:pathData="M742,300 A40,40 0 1 1 822,300 A40,40 0 1 1 742,300"
+            android:fillColor="#38BDF8" />
     </group>
 </vector>
