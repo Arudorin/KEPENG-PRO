@@ -122,7 +122,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            AppDatabase.populateDefaultData(database)
+            val categoryCount = database.categoryDao().getCategoryCount()
+            if (categoryCount == 0) {
+                AppDatabase.populateDefaultData(database)
+            }
         }
     }
 

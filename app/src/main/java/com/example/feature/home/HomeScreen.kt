@@ -20,9 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
@@ -43,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.database.AccountWithBalance
+import com.example.core.database.Budget
 import com.example.core.database.Category
 import com.example.core.database.DebtEntity
 import com.example.core.database.DebtType
@@ -64,7 +62,6 @@ import com.example.ui.theme.TacticalMint
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
-import com.example.feature.auth.AuthState
 import com.example.ui.theme.WarningAmber
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -86,7 +83,7 @@ fun HomeScreen(
     onNavigateDebts: () -> Unit,
     onNavigateSettings: () -> Unit,
     onEditTransaction: (TransactionEntity) -> Unit,
-    authState: AuthState = AuthState.Unknown,
+    totalBudget: Budget?,
     modifier: Modifier = Modifier
 ) {
     val totalHutang = remember(debts) {
@@ -97,287 +94,253 @@ fun HomeScreen(
         debts.filter { it.type == DebtType.PIUTANG.name && !it.isSettled }
             .sumOf { it.totalAmount - it.paidAmount }
     }
-
-    val today = remember { LocalDate.now() }
-    val remainingDays = remember(currentPeriod, today) {
-        val days = ChronoUnit.DAYS.between(today, currentPeriod.endDate).toInt() + 1
-        maxOf(1, days)
+    val totalCicilan = remember(debts) {
+        debts.filter { it.type == DebtType.CICILAN.name && !it.isSettled }
+            .sumOf { it.totalAmount - it.paidAmount }
     }
-    val dailySafeAllowance = remember(totalBalance, remainingDays) {
-        if (totalBalance > 0) totalBalance / remainingDays else 0L
-    }
+    val netWorth = totalBalance - totalHutang + totalPiutang
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(BackgroundRoot)
-            .padding(horizontal = 16.dp),
+    val budgetUtilization = totalBudget?.let { budget ->
+        if (budget.amount > 0L) {
+            (periodSummary.totalExpense.toDouble() / budget.amount.toDouble() * 100.0).toInt()
+        } else 0
+    } ?: 0
+
+    Column(
+        modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Top bar: Modern Clean Header ("Halo, Bos!") & Settings Button
-        item {
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Halo, Bos!",
-                        fontFamily = SpaceGrotesk,
-                        fontSize = 25.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
-                        letterSpacing = (-0.02).sp
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", java.util.Locale("id"))),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        fontFamily = SpaceGrotesk
-                    )
-                }
-
-                // Sync indicator + Settings
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SyncIndicator(authState = authState)
-
-                    IconButton(
-                        onClick = onNavigateSettings,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(SurfaceElevated)
-                            .border(1.dp, OutlineHairline, CircleShape)
-                            .testTag("btn_home_settings")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Pengaturan",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Balance is the anchor; supporting cash-flow figures sit in one open row.
-        item {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(BackgroundRoot)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp, bottom = 4.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "SALDO TERSEDIA",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = SpaceGrotesk,
-                        letterSpacing = 1.1.sp
-                    )
-                    IconButton(
-                        onClick = onToggleBalanceHidden,
-                        modifier = Modifier.size(40.dp).testTag("btn_toggle_balance_hide")
-                    ) {
-                        Icon(
-                            imageVector = if (isBalanceHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                            contentDescription = "Sembunyikan Saldo",
-                            tint = TextSecondary,
-                            modifier = Modifier.size(21.dp)
+                    Column {
+                        Text(
+                            text = "Total Saldo",
+                            fontFamily = SpaceGrotesk,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = if (isBalanceHidden) "••••••" else MoneyFormatter.format(totalBalance),
+                            fontFamily = SpaceGrotesk,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 32.sp,
+                            color = TextPrimary
                         )
                     }
-                }
-                Text(
-                    text = if (isBalanceHidden) "Rp ••••••••" else MoneyFormatter.format(totalBalance),
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 36.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
-                    letterSpacing = (-0.6).sp,
-                    modifier = Modifier.testTag("home_total_balance")
-                )
-                Spacer(modifier = Modifier.height(5.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Aman per hari", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        if (isBalanceHidden) "Rp •••••" else MoneyFormatter.format(dailySafeAllowance),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TacticalMint,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("· $remainingDays hari tersisa", style = MaterialTheme.typography.bodySmall, color = TextTertiary)
-                }
-                Spacer(modifier = Modifier.height(20.dp))
-                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(1.dp)) {
-                    drawLine(OutlineHairline, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx())
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("MASUK BULAN INI", style = MaterialTheme.typography.labelSmall, color = TextTertiary, letterSpacing = 0.5.sp)
-                        Spacer(modifier = Modifier.height(5.dp))
-                        Text("+${MoneyFormatter.format(periodSummary.totalIncome)}", style = MaterialTheme.typography.titleMedium, color = TacticalMint, fontWeight = FontWeight.SemiBold)
-                    }
-                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        Text("KELUAR BULAN INI", style = MaterialTheme.typography.labelSmall, color = TextTertiary, letterSpacing = 0.5.sp)
-                        Spacer(modifier = Modifier.height(5.dp))
-                        Text("−${MoneyFormatter.format(periodSummary.totalExpense)}", style = MaterialTheme.typography.titleMedium, color = NeonCrimson, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(
+                            onClick = onToggleBalanceHidden,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isBalanceHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (isBalanceHidden) "Tampilkan saldo" else "Sembunyikan saldo",
+                                tint = TextSecondary
+                            )
+                        }
+                        IconButton(
+                            onClick = onNavigateSettings,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Pengaturan",
+                                tint = TextSecondary
+                            )
+                        }
                     }
                 }
-            }
-        }
-
-        // Obligations are secondary: compact, directly scannable and linked to management.
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                    .background(SurfaceElevated).clickable { onNavigateDebts() }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.CreditCard, contentDescription = null, tint = WarningAmber, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Hutang & cicilan", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                    Text("Sisa ${MoneyFormatter.format(totalHutang)}  ·  Piutang ${MoneyFormatter.format(totalPiutang)}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                }
-                Icon(Icons.Default.ArrowForward, contentDescription = "Buka anggaran", tint = TextTertiary, modifier = Modifier.size(18.dp))
-            }
-        }
-
-        // 4. Quick Execution CTA Button (Large 56dp)
-        item {
-            TacticalButton(
-                text = "+ CATAT TRANSAKSI",
-                onClick = onAddTransaction,
-                modifier = Modifier.fillMaxWidth(),
-                testTag = "home_quick_add_btn"
-            )
-        }
-
-        // 5. Recent Transactions Section Header
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "5 Transaksi Terakhir",
-                    fontFamily = SpaceGrotesk,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
 
                 Row(
-                    modifier = Modifier.clickable { onNavigateTransactions() },
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Semua",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = NeonCrimson,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = SpaceGrotesk
-                    )
-                    Icon(
-                        imageVector = Icons.Default.ArrowForward,
-                        contentDescription = null,
-                        tint = NeonCrimson,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    TacticalCard(
+                        modifier = Modifier.weight(1f).fillMaxWidth().height(80.dp).clickable { onNavigateDebts() }
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text("Total Hutang", fontFamily = SpaceGrotesk, fontSize = 12.sp, color = TextTertiary)
+                                    Text(MoneyFormatter.format(totalHutang), fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = NeonCrimson)
+                                }
+                                Icon(Icons.Default.CreditCard, contentDescription = "", tint = NeonCrimson.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
+                            }
+                        }
+                    }
+                    TacticalCard(
+                        modifier = Modifier.weight(1f).fillMaxWidth().height(80.dp).clickable { onNavigateDebts() }
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text("Total Piutang", fontFamily = SpaceGrotesk, fontSize = 12.sp, color = TextTertiary)
+                                    Text(MoneyFormatter.format(totalPiutang), fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TacticalMint)
+                                }
+                                Icon(Icons.Default.ArrowForward, contentDescription = "", tint = TacticalMint.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
+                            }
+                        }
+                    }
+                }
+
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text("Anggaran Bulan Ini", fontFamily = SpaceGrotesk, fontSize = 14.sp, color = TextSecondary)
+                                Text(
+                                    text = MoneyFormatter.format(periodSummary.totalExpense),
+                                    fontFamily = SpaceGrotesk,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 24.sp,
+                                    color = TextPrimary
+                                )
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = "${budgetUtilization}% digunakan",
+                                    fontFamily = SpaceGrotesk,
+                                    fontSize = 12.sp,
+                                    color = if (budgetUtilization > 100) NeonCrimson else TextSecondary
+                                )
+                                if (totalBudget != null && totalBudget.amount > 0L) {
+                                    Text(
+                                        text = "dari ${MoneyFormatter.format(totalBudget.amount)}",
+                                        fontFamily = SpaceGrotesk,
+                                        fontSize = 11.sp,
+                                        color = TextTertiary
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .background(SurfaceElevated)
+                                .clip(RoundedCornerShape(4.dp))
+                        ) {
+                            if (budgetUtilization > 0 && totalBudget != null && totalBudget.amount > 0L) {
+                                val progress = (budgetUtilization / 100f).coerceIn(0f, 1f)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(progress)
+                                        .height(8.dp)
+                                        .background(if (budgetUtilization > 100) NeonCrimson else TacticalMint)
+                                        .clip(RoundedCornerShape(4.dp))
+                                )
+                                Spacer(modifier = Modifier.weight(1f - progress))
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        // Recent transactions list
-        if (recentTransactions.isEmpty()) {
-            item {
-                EmptyStateView(
-                    title = "Belum Ada Transaksi",
-                    subtitle = "Mulai catat transaksi pertamamu untuk melacak arus kas.",
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        } else {
-            items(recentTransactions, key = { it.id }) { tx ->
-                val category = categories.find { it.id == tx.categoryId }
-                val sourceAccount = accounts.find { it.id == tx.accountId }
-                val destAccount = accounts.find { it.id == tx.toAccountId }
-
-                TransactionRowItem(
-                    transaction = tx,
-                    category = category,
-                    sourceAccount = sourceAccount,
-                    destAccount = destAccount,
-                    onClick = { onEditTransaction(tx) }
-                )
-            }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-    }
-}
-
-@Composable
-fun SyncIndicator(authState: AuthState) {
-    val icon: androidx.compose.ui.graphics.vector.ImageVector
-    val tint: androidx.compose.ui.graphics.Color
-    val description: String
-    when (authState) {
-        is AuthState.SignedIn -> {
-            icon = Icons.Default.CloudDone
-            tint = TacticalMint
-            description = "Sinkronisasi aktif"
-        }
-        is AuthState.Loading -> {
-            icon = Icons.Default.CloudSync
-            tint = NeonCrimson
-            description = "Menyinkronkan..."
-        }
-        is AuthState.Error -> {
-            icon = Icons.Default.CloudOff
-            tint = NeonCrimson
-            description = "Sinkronisasi error"
-        }
-        else -> {
-            icon = Icons.Default.CloudOff
-            tint = TextTertiary
-            description = "Belum login"
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(SurfaceElevated)
-            .border(1.dp, OutlineHairline, CircleShape)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = tint,
+        GlassCard(
             modifier = Modifier
-                .size(20.dp)
-                .align(Alignment.Center)
-        )
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Transaksi Terbaru", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextPrimary)
+                    TacticalButton(
+                        text = "Lihat Semua",
+                        onClick = onNavigateTransactions,
+                        isPrimary = false
+                    )
+                }
+                if (recentTransactions.isEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        EmptyStateView(
+                            icon = Icons.Default.Wallet,
+                            title = "Belum ada transaksi",
+                            subtitle = "Tambahkan transaksi pertama Anda"
+                        )
+                        TacticalButton(
+                            text = "Tambah Transaksi",
+                            onClick = onAddTransaction,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        recentTransactions.forEach { transaction ->
+                            val category = transaction.categoryId?.let { catId ->
+                                categories.find { it.id == catId }
+                            }
+                            val sourceAccount = accounts.find { it.id == transaction.accountId }
+                            val destAccount = transaction.toAccountId?.let { toId ->
+                                accounts.find { it.id == toId }
+                            }
+                            TransactionRowItem(
+                                transaction = transaction,
+                                category = category,
+                                sourceAccount = sourceAccount,
+                                destAccount = destAccount,
+                                onClick = { onEditTransaction(transaction) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -173,7 +173,6 @@ interface TransactionDao {
         SELECT SUM(amount) FROM transactions 
         WHERE type = :type 
           AND date BETWEEN :startDate AND :endDate
-          AND categoryId NOT IN (SELECT id FROM categories WHERE isSystem = 1)
     """)
     fun getTotalAmountByTypeFlow(type: String, startDate: Int, endDate: Int): Flow<Long?>
 }
@@ -224,6 +223,48 @@ interface DebtDao {
 
     @Update
     suspend fun updateDebt(debt: DebtEntity)
+
+    @Transaction
+    @Query("""
+        UPDATE debts SET
+            paidAmount = CASE
+                WHEN paidAmount + :amount > totalAmount THEN totalAmount
+                ELSE paidAmount + :amount
+            END,
+            isSettled = (paidAmount + :amount) >= totalAmount,
+            paidTenorMonths = CASE
+                WHEN monthlyPayment > 0 THEN
+                    MIN(totalTenorMonths, (paidAmount + :amount) / monthlyPayment)
+                ELSE
+                    CASE
+                        WHEN totalAmount <= 0 THEN 0
+                        ELSE MIN(totalTenorMonths, CAST(((paidAmount + :amount) * 1.0 / totalAmount) * totalTenorMonths AS INTEGER))
+                    END
+            END
+        WHERE id = :debtId
+    """)
+    suspend fun applyDebtPayment(debtId: String, amount: Long)
+
+    @Transaction
+    @Query("""
+        UPDATE debts SET
+            paidAmount = CASE
+                WHEN paidAmount - :amount < 0 THEN 0
+                ELSE paidAmount - :amount
+            END,
+            isSettled = (paidAmount - :amount) >= totalAmount,
+            paidTenorMonths = CASE
+                WHEN monthlyPayment > 0 THEN
+                    MIN(totalTenorMonths, MAX(0, (paidAmount - :amount) / monthlyPayment))
+                ELSE
+                    CASE
+                        WHEN totalAmount <= 0 THEN 0
+                        ELSE MIN(totalTenorMonths, MAX(0, CAST(((paidAmount - :amount) * 1.0 / totalAmount) * totalTenorMonths AS INTEGER)))
+                    END
+            END
+        WHERE id = :debtId
+    """)
+    suspend fun revertDebtPayment(debtId: String, amount: Long)
 
     @Query("DELETE FROM debts WHERE id = :id")
     suspend fun deleteDebtById(id: String)

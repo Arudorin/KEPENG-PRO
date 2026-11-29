@@ -143,41 +143,15 @@ class FinanceRepository(private val database: AppDatabase) {
      * Dipakai saat pembayaran dicatat maupun saat transaksi pembayaran dipulihkan (undo).
      */
     private suspend fun applyDebtPayment(debtId: String, amount: Long) {
-        val debt = debtDao.getDebtById(debtId) ?: return
-        val newPaid = (debt.paidAmount + amount).coerceAtMost(debt.totalAmount)
-        debtDao.updateDebt(
-            debt.copy(
-                paidAmount = newPaid,
-                isSettled = newPaid >= debt.totalAmount,
-                paidTenorMonths = paidTenorFor(debt, newPaid)
-            )
-        )
+        debtDao.applyDebtPayment(debtId, amount)
     }
 
     /**
      * Batalkan progres pembayaran ketika transaksi pembayaran dihapus.
      */
     private suspend fun revertDebtPayment(debtId: String, amount: Long) {
-        val debt = debtDao.getDebtById(debtId) ?: return
-        val newPaid = (debt.paidAmount - amount).coerceAtLeast(0L)
-        debtDao.updateDebt(
-            debt.copy(
-                paidAmount = newPaid,
-                isSettled = newPaid >= debt.totalAmount,
-                paidTenorMonths = paidTenorFor(debt, newPaid)
-            )
-        )
+        debtDao.revertDebtPayment(debtId, amount)
     }
-
-    private fun paidTenorFor(debt: DebtEntity, paid: Long): Int =
-        if (debt.monthlyPayment > 0) {
-            (paid / debt.monthlyPayment).toInt().coerceAtMost(debt.totalTenorMonths)
-        } else {
-            // Tanpa nominal angsuran tetap: tenor dihitung dari proporsi terbayar
-            if (debt.totalAmount <= 0) 0
-            else ((paid.toDouble() / debt.totalAmount) * debt.totalTenorMonths).toInt()
-                .coerceIn(0, debt.totalTenorMonths)
-        }
 
     suspend fun getTransactionById(id: String): TransactionEntity? =
         transactionDao.getTransactionById(id)
@@ -477,4 +451,14 @@ class FinanceRepository(private val database: AppDatabase) {
             accountsKept = accountDao.getAccountCount()
         )
     }
+
+    private fun paidTenorFor(debt: DebtEntity, paid: Long): Int =
+        if (debt.monthlyPayment > 0) {
+            (paid / debt.monthlyPayment).toInt().coerceAtMost(debt.totalTenorMonths)
+        } else {
+            // Tanpa nominal angsuran tetap: tenor dihitung dari proporsi terbayar
+            if (debt.totalAmount <= 0) 0
+            else ((paid.toDouble() / debt.totalAmount) * debt.totalTenorMonths).toInt()
+                .coerceIn(0, debt.totalTenorMonths)
+        }
 }

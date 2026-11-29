@@ -1,4 +1,4 @@
-﻿package com.example.core.export
+package com.example.core.export
 
 import com.example.core.database.Account
 import com.example.core.database.AccountType
@@ -99,7 +99,6 @@ object BackupCodec {
                     putNullable("categoryId", tx.categoryId)
                     put("date", tx.date)
                     putNullable("note", tx.note)
-                    putNullable("recurringRuleId", tx.recurringRuleId)
                     putNullable("debtId", tx.debtId)
                     put("createdAt", tx.createdAt)
                     put("updatedAt", tx.updatedAt)
@@ -358,20 +357,19 @@ object BackupCodec {
         val accountId = obj.optString("accountId", "").trim()
         if (accountId.isEmpty()) throw IllegalArgumentException("accountId wajib diisi")
         if (!obj.has("date") || obj.isNull("date")) throw IllegalArgumentException("date wajib diisi")
-        return TransactionEntity(
-            id = id,
-            type = type,
-            amount = amount,
-            accountId = accountId,
-            toAccountId = obj.optNullableString("toAccountId"),
-            categoryId = obj.optNullableString("categoryId"),
-            date = obj.optInt("date"),
-            note = obj.optNullableString("note"),
-            recurringRuleId = obj.optNullableString("recurringRuleId"),
-            debtId = obj.optNullableString("debtId"),
-            createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
-            updatedAt = obj.optLong("updatedAt", obj.optLong("createdAt", System.currentTimeMillis()))
-        )
+                return TransactionEntity(
+                    id = id,
+                    type = type,
+                    amount = amount,
+                    accountId = accountId,
+                    toAccountId = obj.optNullableString("toAccountId"),
+                    categoryId = obj.optNullableString("categoryId"),
+                    date = obj.optInt("date"),
+                    note = obj.optNullableString("note"),
+                    debtId = obj.optNullableString("debtId"),
+                    createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                    updatedAt = obj.optLong("updatedAt", obj.optLong("createdAt", System.currentTimeMillis()))
+                )
     }
 
     private fun parseBudget(obj: JSONObject, index: Int): Budget {
