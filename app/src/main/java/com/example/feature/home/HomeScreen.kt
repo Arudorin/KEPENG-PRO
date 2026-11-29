@@ -4,6 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Add
+import com.example.ui.theme.AuroraGradient
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -123,12 +127,13 @@ fun HomeScreen(
         spendable / daysRemaining
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp)
-            .padding(top = 8.dp, bottom = 24.dp),
+            .padding(top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         ScreenHeader(
@@ -422,6 +427,29 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    // Quick add — the mockup puts this on Beranda, and it saves a trip through
+    // the Transaksi tab for the most common action in the app.
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = 18.dp, bottom = 22.dp)
+            .size(58.dp)
+            .shadow(12.dp, RoundedCornerShape(19.dp), ambientColor = PrimaryAccent, spotColor = PrimaryAccent)
+            .clip(RoundedCornerShape(19.dp))
+            .background(AuroraGradient)
+            .clickable(onClick = onAddTransaction)
+            .testTag("fab_home_add_transaction"),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Default.Add,
+            contentDescription = "Tambah Transaksi",
+            tint = Color.White,
+            modifier = Modifier.size(26.dp)
+        )
+    }
     }
 }
 

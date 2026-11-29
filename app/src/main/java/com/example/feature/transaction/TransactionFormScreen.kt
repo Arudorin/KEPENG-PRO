@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -80,6 +83,9 @@ import com.example.ui.theme.GlassIconTile
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.PlusJakartaSans
 import com.example.ui.theme.PrimaryAccent
+import com.example.ui.theme.PrimaryAccentMuted
+import com.example.ui.theme.SecondaryAccent
+import com.example.ui.theme.SecondaryAccentLight
 import com.example.ui.theme.PrimaryAccentHover
 import com.example.ui.theme.ScreenHeader
 import com.example.ui.theme.SectionLabel
@@ -273,7 +279,28 @@ fun TransactionFormScreen(
                 }
             }
 
-            // ── Detail rows ────────────────────────────────────────────────
+            // ── Detail rows, one page per transaction type ─────────────────
+            // Swiping the card moves between Keluar / Masuk / Transfer; the
+            // segmented control above stays in sync because both write
+            // `selectedType`.
+            val typePager = rememberPagerState(
+                initialPage = selectedType.ordinal,
+                pageCount = { TransactionType.values().size }
+            )
+            LaunchedEffect(typePager.currentPage) {
+                val pageType = TransactionType.values()[typePager.currentPage]
+                if (pageType != selectedType) selectedType = pageType
+            }
+            LaunchedEffect(selectedType) {
+                val target = selectedType.ordinal
+                if (typePager.currentPage != target) typePager.animateScrollToPage(target)
+            }
+
+            HorizontalPager(
+                state = typePager,
+                modifier = Modifier.fillMaxWidth(),
+                pageSpacing = 12.dp
+            ) { _ ->
             GlassSurface(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 16.dp
@@ -341,6 +368,7 @@ fun TransactionFormScreen(
                     NoteRow(note = note, onNoteChange = { note = it })
                 }
             }
+            }  // end HorizontalPager
 
             // ── Numeric keypad ─────────────────────────────────────────────
             NumericKeypad(
@@ -421,6 +449,29 @@ fun TransactionFormScreen(
             )
             DatePickerDialog(
                 onDismissRequest = { showDatePicker = false },
+                // Without these the dialog inherits the default surface, which is
+                // translucent over the app's dark background — the calendar read
+                // as see-through.
+                colors = DatePickerDefaults.colors(
+                    containerColor = SurfaceContainerHigh,
+                    titleContentColor = TextPrimary,
+                    headlineContentColor = TextPrimary,
+                    weekdayContentColor = TextSecondary,
+                    subheadContentColor = TextSecondary,
+                    navigationContentColor = TextPrimary,
+                    yearContentColor = TextPrimary,
+                    currentYearContentColor = PrimaryAccentHover,
+                    selectedYearContentColor = Color.White,
+                    selectedYearContainerColor = PrimaryAccentMuted,
+                    dayContentColor = TextPrimary,
+                    selectedDayContentColor = Color.White,
+                    selectedDayContainerColor = PrimaryAccent,
+                    todayContentColor = SecondaryAccentLight,
+                    todayDateBorderColor = SecondaryAccent,
+                    dayInSelectionRangeContentColor = Color.White,
+                    dayInSelectionRangeContainerColor = PrimaryAccentMuted.copy(alpha = 0.5f),
+                    dividerColor = StrokeSubtle
+                ),
                 confirmButton = {
                     TextButton(onClick = {
                         datePickerState.selectedDateMillis?.let { millis ->
@@ -437,7 +488,10 @@ fun TransactionFormScreen(
                     }
                 }
             ) {
-                DatePicker(state = datePickerState)
+                DatePicker(
+                    state = datePickerState,
+                    colors = DatePickerDefaults.colors(containerColor = SurfaceContainerHigh)
+                )
             }
         }
 

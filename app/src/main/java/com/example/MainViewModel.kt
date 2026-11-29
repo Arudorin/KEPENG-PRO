@@ -62,6 +62,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isBalanceHidden: StateFlow<Boolean> = preferencesManager.isBalanceHiddenFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    val isBackgroundAnimated: StateFlow<Boolean> = preferencesManager.isBackgroundAnimatedFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     val isOnboardingDone: StateFlow<Boolean> = preferencesManager.isOnboardingDoneFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
@@ -167,6 +170,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun restoreFromCloud() {
         viewModelScope.launch { syncManager.restoreFromCloud() }
+    }
+
+    fun setBackgroundAnimated(enabled: Boolean) {
+        viewModelScope.launch { preferencesManager.setBackgroundAnimated(enabled) }
     }
 
     fun skipAuth() {
