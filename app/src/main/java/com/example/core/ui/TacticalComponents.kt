@@ -34,12 +34,8 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.filled.Work
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -51,28 +47,41 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.DeepCarmine
+import com.example.ui.theme.AuroraButton
+import com.example.ui.theme.AuroraGhostButton
+import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.GlassFillRaised
+import com.example.ui.theme.GlassFillResting
 import com.example.ui.theme.NeonCrimson
-import com.example.ui.theme.OnAccent
 import com.example.ui.theme.OutlineHairline
-import com.example.ui.theme.SpaceGrotesk
-import com.example.ui.theme.SurfaceBase
+import com.example.ui.theme.PlusJakartaSans
+import com.example.ui.theme.PrimaryAccent
+import com.example.ui.theme.StrokeAccentStrong
 import com.example.ui.theme.SurfaceElevated
 import com.example.ui.theme.TacticalMint
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 
+/**
+ * Shared building blocks.
+ *
+ * These names predate the Aurora Glass redesign, so they are kept for
+ * compatibility; their internals now render glass. New screens should prefer
+ * the primitives in `ui.theme.Aurora.kt` directly.
+ */
+
 @Composable
 fun OfflineStatusBadge(modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(9999.dp))
-            .background(SurfaceElevated)
+            .background(Color.White.copy(alpha = 0.05f))
             .border(1.dp, OutlineHairline, RoundedCornerShape(9999.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -86,48 +95,71 @@ fun OfflineStatusBadge(modifier: Modifier = Modifier) {
             color = TextSecondary,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            fontFamily = SpaceGrotesk
+            fontFamily = PlusJakartaSans
         )
     }
 }
 
 /**
- * Flat tonal surface card with a restrained border and clear content grouping.
+ * Frosted glass card with a 1dp specular top edge.
+ *
+ * @param cornerRadius 16dp is the resting radius, 20dp for elevated cards.
  */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Int = 20,
+    cornerRadius: Int = 16,
     borderColor: Color = OutlineHairline,
     backgroundColor: Color? = null,
+    elevated: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val shape = RoundedCornerShape(cornerRadius.dp)
-    val surfaceColor = backgroundColor ?: SurfaceBase
-
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(surfaceColor)
-            .border(width = 1.dp, color = borderColor.copy(alpha = 0.72f), shape = shape)
-    ) {
-        content()
-    }
+    GlassSurface(
+        modifier = modifier,
+        cornerRadius = cornerRadius.dp,
+        borderColor = borderColor,
+        fill = when {
+            backgroundColor != null -> Brush.linearGradient(listOf(backgroundColor, backgroundColor))
+            elevated -> GlassFillRaised
+            else -> GlassFillResting
+        },
+        content = content
+    )
 }
 
+/**
+ * Resting glass card. Kept as a distinct name because a lot of screens call it.
+ */
 @Composable
 fun TacticalCard(
     modifier: Modifier = Modifier,
     borderColor: Color = OutlineHairline,
-    backgroundColor: Color = SurfaceBase,
+    backgroundColor: Color = Color.Transparent,
     content: @Composable () -> Unit
 ) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, borderColor, RoundedCornerShape(16.dp)),
-        color = backgroundColor,
-        shape = RoundedCornerShape(16.dp),
+    GlassSurface(
+        modifier = modifier,
+        cornerRadius = 16.dp,
+        borderColor = borderColor,
+        fill = if (backgroundColor == Color.Transparent) GlassFillResting
+        else Brush.linearGradient(listOf(backgroundColor, backgroundColor)),
+        content = content
+    )
+}
+
+/** Accent-glow card for the one hero figure on a screen. */
+@Composable
+fun HeroGlassCard(
+    modifier: Modifier = Modifier,
+    glow: Color = PrimaryAccent,
+    content: @Composable () -> Unit
+) {
+    GlassSurface(
+        modifier = modifier,
+        cornerRadius = 20.dp,
+        borderColor = StrokeAccentStrong,
+        fill = GlassFillRaised,
+        glow = glow,
         content = content
     )
 }
@@ -137,7 +169,8 @@ fun CategoryGlyph(
     iconName: String?,
     kind: String = "EXPENSE",
     colorHex: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    size: Dp = 42.dp
 ) {
     val icon = resolveCategoryIcon(iconName)
     val tint = when {
@@ -152,17 +185,17 @@ fun CategoryGlyph(
 
     Box(
         modifier = modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(SurfaceElevated)
-            .border(1.dp, OutlineHairline, RoundedCornerShape(10.dp)),
+            .size(size)
+            .clip(RoundedCornerShape(13.dp))
+            .background(tint.copy(alpha = 0.12f))
+            .border(1.dp, tint.copy(alpha = 0.22f), RoundedCornerShape(13.dp)),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(size * 0.48f)
         )
     }
 }
@@ -192,7 +225,7 @@ fun resolveCategoryIcon(iconName: String?): ImageVector {
 }
 
 /**
- * Large, accessible 56dp action button
+ * Full-width primary action. Now a gradient fill with an accent glow.
  */
 @Composable
 fun TacticalButton(
@@ -204,49 +237,19 @@ fun TacticalButton(
     testTag: String = "tactical_button"
 ) {
     if (isPrimary) {
-        Button(
+        AuroraButton(
+            text = text,
             onClick = onClick,
             enabled = enabled,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = NeonCrimson,
-                contentColor = OnAccent,
-                disabledContainerColor = DeepCarmine.copy(alpha = 0.5f),
-                disabledContentColor = TextTertiary
-            ),
-            shape = RoundedCornerShape(14.dp),
-            modifier = modifier
-                .height(56.dp)
-                .fillMaxWidth()
-                .testTag(testTag)
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                fontFamily = SpaceGrotesk
-            )
-        }
+            modifier = modifier.testTag(testTag)
+        )
     } else {
-        OutlinedButton(
+        AuroraGhostButton(
+            text = text,
             onClick = onClick,
             enabled = enabled,
-            colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = TextPrimary
-            ),
-            border = androidx.compose.foundation.BorderStroke(1.dp, OutlineHairline),
-            shape = RoundedCornerShape(16.dp),
-            modifier = modifier
-                .height(56.dp)
-                .fillMaxWidth()
-                .testTag(testTag)
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = SpaceGrotesk
-            )
-        }
+            modifier = modifier.fillMaxWidth().testTag(testTag)
+        )
     }
 }
 
@@ -267,16 +270,16 @@ fun EmptyStateView(
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(SurfaceElevated)
-                .border(1.dp, OutlineHairline, RoundedCornerShape(16.dp)),
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color.White.copy(alpha = 0.04f))
+                .border(1.dp, OutlineHairline, RoundedCornerShape(22.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = TextTertiary,
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(32.dp)
             )
         }
         Spacer(modifier = Modifier.height(16.dp))
@@ -285,7 +288,7 @@ fun EmptyStateView(
             style = MaterialTheme.typography.titleMedium,
             color = TextPrimary,
             fontWeight = FontWeight.Bold,
-            fontFamily = SpaceGrotesk,
+            fontFamily = PlusJakartaSans,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(4.dp))
@@ -293,8 +296,9 @@ fun EmptyStateView(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary,
-            fontFamily = SpaceGrotesk,
-            textAlign = TextAlign.Center
+            fontFamily = PlusJakartaSans,
+            textAlign = TextAlign.Center,
+            fontSize = 12.sp
         )
     }
 }
