@@ -30,6 +30,8 @@ data class CategorySpend(
 
 @Dao
 interface AccountDao {
+    @Query("DELETE FROM accounts")
+    suspend fun deleteAll()
     @Query("""
         SELECT a.id, a.name, a.type, a.initialBalance, a.includeInTotal, a.colorHex, a.icon, a.sortOrder, a.isArchived, a.createdAt,
         (a.initialBalance 
@@ -86,6 +88,8 @@ interface AccountDao {
 
 @Dao
 interface CategoryDao {
+    @Query("DELETE FROM categories")
+    suspend fun deleteAll()
     @Query("SELECT * FROM categories ORDER BY sortOrder ASC, name ASC")
     fun getAllCategoriesFlow(): Flow<List<Category>>
 
@@ -116,6 +120,8 @@ interface CategoryDao {
 
 @Dao
 interface TransactionDao {
+    @Query("DELETE FROM transactions")
+    suspend fun deleteAll()
     @Query("""
         SELECT * FROM transactions 
         WHERE date BETWEEN :startDate AND :endDate
@@ -179,6 +185,8 @@ interface TransactionDao {
 
 @Dao
 interface BudgetDao {
+    @Query("DELETE FROM budgets")
+    suspend fun deleteAll()
     @Query("SELECT * FROM budgets WHERE periodKey = :periodKey")
     fun getBudgetsForPeriodFlow(periodKey: String): Flow<List<Budget>>
 
@@ -206,6 +214,8 @@ interface BudgetDao {
 
 @Dao
 interface DebtDao {
+    @Query("DELETE FROM debts")
+    suspend fun deleteAll()
     @Query("SELECT * FROM debts ORDER BY isSettled ASC, createdAt DESC")
     fun getAllDebtsFlow(): Flow<List<DebtEntity>>
 

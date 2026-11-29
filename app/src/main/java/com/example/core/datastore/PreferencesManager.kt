@@ -24,6 +24,7 @@ class PreferencesManager(private val context: Context) {
         val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("is_app_lock_enabled")
         val KEY_LAST_ACCOUNT_ID = stringPreferencesKey("last_used_account_id")
         val KEY_LAST_CATEGORY_ID = stringPreferencesKey("last_used_category_id")
+        val KEY_AUTH_RESOLVED = booleanPreferencesKey("auth_resolved")
         val KEY_FIREBASE_UID = stringPreferencesKey("firebase_uid")
         val KEY_FIREBASE_EMAIL = stringPreferencesKey("firebase_email")
     }
@@ -124,6 +125,15 @@ class PreferencesManager(private val context: Context) {
             if (accountId != null) prefs[KEY_LAST_ACCOUNT_ID] = accountId
             if (categoryId != null) prefs[KEY_LAST_CATEGORY_ID] = categoryId
         }
+    }
+
+    /** True once the user has either signed in or explicitly skipped. */
+    val isAuthResolvedFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_AUTH_RESOLVED] ?: false
+    }
+
+    suspend fun setAuthResolved(resolved: Boolean) {
+        context.dataStore.edit { prefs -> prefs[KEY_AUTH_RESOLVED] = resolved }
     }
 
     val firebaseUidFlow: Flow<String?> = context.dataStore.data.map { prefs ->

@@ -59,6 +59,7 @@ import com.example.MainViewModel
 import com.example.core.database.TransactionEntity
 import com.example.core.database.Budget
 import com.example.feature.account.AccountListScreen
+import com.example.feature.auth.AuthScreen
 import com.example.feature.budget.BudgetScreen
 import com.example.feature.budget.BudgetSection
 import com.example.feature.budget.BudgetViewModel
@@ -134,6 +135,24 @@ fun MainApp(viewModel: MainViewModel) {
             PinLockScreen(
                 correctPin = pin!!,
                 onUnlocked = { viewModel.unlockApp() }
+            )
+        }
+        return
+    }
+
+    // Step 1: sign-in (skippable). Step 2: setup awal. Both are one-time.
+    val isAuthResolved by viewModel.isAuthResolved.collectAsStateWithLifecycle()
+    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+
+    if (!isAuthResolved) {
+        AmbientBackground {
+            AuthScreen(
+                status = syncStatus,
+                onGoogleSignIn = { token -> viewModel.signInWithGoogle(token) },
+                onConflictChoice = { choice -> viewModel.resolveSyncConflict(choice) },
+                onSkip = { viewModel.skipAuth() },
+                onSignOut = { viewModel.signOut() },
+                onRetry = { viewModel.retrySync() }
             )
         }
         return
@@ -239,7 +258,12 @@ fun MainApp(viewModel: MainViewModel) {
             onDeleteSampleData = { viewModel.deleteSampleData() },
             onSeedSampleData = { viewModel.seedSampleData() },
             onNavigateAccounts = { isAccountsOpen = true },
-            onNavigateBack = { isSettingsOpen = false }
+            onNavigateBack = { isSettingsOpen = false },
+            syncStatus = syncStatus,
+            onSyncNow = { viewModel.syncNow() },
+            onRestoreFromCloud = { viewModel.restoreFromCloud() },
+            onSignInRequest = { viewModel.retrySync() },
+            onSignOut = { viewModel.signOut() }
         )
         }
         return
