@@ -10,34 +10,37 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val KepengDarkColorScheme = darkColorScheme(
-    primary = NeonCrimson,
-    onPrimary = OnAccent,
-    primaryContainer = CrimsonContainer,
-    onPrimaryContainer = NeonCrimson,
-    secondary = SurfaceElevated,
-    onSecondary = TextPrimary,
-    secondaryContainer = CrimsonContainer,
-    onSecondaryContainer = NeonCrimson,
-    tertiary = TacticalMint,
+    primary = PrimaryAccent,
+    onPrimary = OnPrimaryAccent,
+    primaryContainer = PrimaryAccentContainer,
+    onPrimaryContainer = PrimaryAccent,
+    secondary = SecondaryAccent,
+    onSecondary = OnSecondaryAccent,
+    secondaryContainer = SecondaryAccentContainer,
+    onSecondaryContainer = SecondaryAccentLight,
+    tertiary = HighlightTeal,
     onTertiary = OnAccent,
-    tertiaryContainer = MintContainer,
-    onTertiaryContainer = TacticalMint,
+    tertiaryContainer = SecondaryAccentContainer,
+    onTertiaryContainer = HighlightTeal,
     background = BackgroundRoot,
     onBackground = TextPrimary,
     surface = SurfaceBase,
     onSurface = TextPrimary,
-    surfaceVariant = SurfaceElevated,
+    surfaceContainer = SurfaceContainer,
     onSurfaceVariant = TextSecondary,
+    surfaceContainerHigh = SurfaceContainerHigh,
     outline = OutlineHairline,
     outlineVariant = OutlineBorder,
-    error = NeonCrimson,
-    onError = OnAccent
+    error = ErrorRed,
+    onError = OnAccent,
+    surfaceTint = PrimaryAccent,
+    inverseSurface = BackgroundRoot,
+    inverseOnSurface = TextPrimary,
+    inversePrimary = PrimaryAccentHover
 )
 
 @Composable
 fun KepengTheme(content: @Composable () -> Unit) {
-    val colorScheme = KepengDarkColorScheme
-
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -53,8 +56,9 @@ fun KepengTheme(content: @Composable () -> Unit) {
     }
 
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = KepengDarkColorScheme,
         typography = KepengTypography,
+        shapes = KepengShapes,
         content = content
     )
 }

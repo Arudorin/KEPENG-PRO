@@ -20,6 +20,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
@@ -61,6 +64,7 @@ import com.example.ui.theme.TacticalMint
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import com.example.feature.auth.AuthState
 import com.example.ui.theme.WarningAmber
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -82,6 +86,7 @@ fun HomeScreen(
     onNavigateDebts: () -> Unit,
     onNavigateSettings: () -> Unit,
     onEditTransaction: (TransactionEntity) -> Unit,
+    authState: AuthState = AuthState.Unknown,
     modifier: Modifier = Modifier
 ) {
     val totalHutang = remember(debts) {
@@ -135,21 +140,29 @@ fun HomeScreen(
                     )
                 }
 
-                IconButton(
-                    onClick = onNavigateSettings,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(SurfaceElevated)
-                        .border(1.dp, OutlineHairline, CircleShape)
-                        .testTag("btn_home_settings")
+                // Sync indicator + Settings
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Pengaturan",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    SyncIndicator(authState = authState)
+
+                    IconButton(
+                        onClick = onNavigateSettings,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceElevated)
+                            .border(1.dp, OutlineHairline, CircleShape)
+                            .testTag("btn_home_settings")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Pengaturan",
+                            tint = TextPrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
         }
@@ -320,5 +333,51 @@ fun HomeScreen(
         item {
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+}
+
+@Composable
+fun SyncIndicator(authState: AuthState) {
+    val icon: androidx.compose.ui.graphics.vector.ImageVector
+    val tint: androidx.compose.ui.graphics.Color
+    val description: String
+    when (authState) {
+        is AuthState.SignedIn -> {
+            icon = Icons.Default.CloudDone
+            tint = TacticalMint
+            description = "Sinkronisasi aktif"
+        }
+        is AuthState.Loading -> {
+            icon = Icons.Default.CloudSync
+            tint = NeonCrimson
+            description = "Menyinkronkan..."
+        }
+        is AuthState.Error -> {
+            icon = Icons.Default.CloudOff
+            tint = NeonCrimson
+            description = "Sinkronisasi error"
+        }
+        else -> {
+            icon = Icons.Default.CloudOff
+            tint = TextTertiary
+            description = "Belum login"
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(SurfaceElevated)
+            .border(1.dp, OutlineHairline, CircleShape)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier
+                .size(20.dp)
+                .align(Alignment.Center)
+        )
     }
 }

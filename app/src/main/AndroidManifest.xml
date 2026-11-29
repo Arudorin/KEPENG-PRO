@@ -31,6 +31,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <!-- WorkManager auto-initialization is enabled by default since 2.6.0 -->
     </application>
 
 </manifest>
