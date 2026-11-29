@@ -16,3 +16,11 @@
 local.properties
 .env
 debug.keystore
+
+# Local machine artifacts - never commit
+google-services.json
+.superpowers/
+theme_result.json
+/shot*.png
+*.jks
+*.apk
