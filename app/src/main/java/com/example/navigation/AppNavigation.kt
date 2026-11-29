@@ -3,6 +3,16 @@ package com.example.navigation
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.MainViewModel
 import com.example.core.database.TransactionEntity
+import com.example.core.database.Budget
 import com.example.feature.account.AccountListScreen
 import com.example.feature.budget.BudgetScreen
 import com.example.feature.budget.BudgetSection
@@ -59,13 +70,19 @@ import com.example.feature.settings.SettingsScreen
 import com.example.feature.transaction.TransactionFormScreen
 import com.example.feature.transaction.TransactionListScreen
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.AmbientBackground
 import com.example.ui.theme.BackgroundRoot
 import com.example.ui.theme.NeonCrimson
-import com.example.ui.theme.Rajdhani
+import com.example.ui.theme.PlusJakartaSans
+import com.example.ui.theme.PrimaryAccent
+import com.example.ui.theme.PrimaryAccentHover
+import com.example.ui.theme.SecondaryAccent
 import com.example.ui.theme.SurfaceElevated
 import com.example.ui.theme.SurfaceBase
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.NavGlassBottom
+import com.example.ui.theme.NavGlassTop
 import kotlinx.coroutines.launch
 
 enum class MainTab(val label: String, val icon: ImageVector) {
@@ -111,9 +128,10 @@ fun MainApp(viewModel: MainViewModel) {
     var isAddingTransaction by remember { mutableStateOf(false) }
 
     // If lock is enabled and not unlocked yet
-    if (isAppLockEnabled && !isUnlocked && !appPin.isNullOrBlank()) {
+    val pin = appPin
+    if (isAppLockEnabled && !isUnlocked && !pin.isNullOrBlank()) {
         PinLockScreen(
-            correctPin = appPin!!,
+            correctPin = pin!!,
             onUnlocked = { viewModel.unlockApp() }
         )
         return
@@ -246,8 +264,9 @@ fun MainApp(viewModel: MainViewModel) {
     val budgetViewModel: BudgetViewModel = viewModel()
     val allDebts by budgetViewModel.allDebts.collectAsStateWithLifecycle()
 
+    AmbientBackground {
     Scaffold(
-        containerColor = BackgroundRoot,
+        containerColor = Color.Transparent,
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
                 Snackbar(
@@ -260,51 +279,13 @@ fun MainApp(viewModel: MainViewModel) {
             }
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = SurfaceBase,
-                tonalElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-            ) {
-                MainTab.values().forEachIndexed { index, tab ->
-                    val isSelected = pagerState.currentPage == index
-                    NavigationBarItem(
-                        selected = isSelected,
-                        onClick = {
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(index)
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = tab.label,
-                                fontFamily = Rajdhani,
-                                fontSize = if (tab == MainTab.BUDGET) 10.sp else 12.sp,
-                                lineHeight = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 2,
-                                textAlign = TextAlign.Center
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = NeonCrimson,
-                            selectedTextColor = NeonCrimson,
-                            unselectedIconColor = TextTertiary,
-                            unselectedTextColor = TextTertiary,
-                            indicatorColor = NeonCrimson.copy(alpha = 0.12f)
-                        ),
-                        modifier = Modifier.testTag("nav_item_${tab.name.lowercase()}")
-                    )
+            AuroraGlassNavBar(
+                tabs = MainTab.values().toList(),
+                selectedIndex = pagerState.currentPage,
+                onSelect = { index ->
+                    coroutineScope.launch { pagerState.animateScrollToPage(index) }
                 }
-            }
+            )
         }
     ) { innerPadding ->
         HorizontalPager(
@@ -334,7 +315,8 @@ fun MainApp(viewModel: MainViewModel) {
                             coroutineScope.launch { pagerState.animateScrollToPage(2) }
                         },
                         onNavigateSettings = { isSettingsOpen = true },
-                        onEditTransaction = { tx -> transactionToEdit = tx }
+                        onEditTransaction = { tx -> transactionToEdit = tx },
+                        totalBudget = totalBudget
                     )
                 }
 
@@ -345,7 +327,7 @@ fun MainApp(viewModel: MainViewModel) {
                         categories = allCategories,
                         currentPeriod = currentPeriod,
                         onAddTransaction = { isAddingTransaction = true },
-                        onEditTransaction = { tx -> transactionToEdit = tx }
+                        onEditTransaction = { tx -> transactionToEdit = tx },
                     )
                 }
 
@@ -387,6 +369,85 @@ fun MainApp(viewModel: MainViewModel) {
                         onCategoryDrillDown = {
                             coroutineScope.launch { pagerState.animateScrollToPage(1) }
                         }
+                    )
+                }
+            }
+        }
+    }
+    }
+}
+
+/**
+ * Floating glass navigation pill. Mirrors the mockup: translucent track, glowing
+ * 3dp gradient marker above the active item, indigo-tinted label and icon.
+ */
+@Composable
+private fun AuroraGlassNavBar(
+    tabs: List<MainTab>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit
+) {
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(NavGlassTop, NavGlassBottom)
+                    )
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                .padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEachIndexed { index, tab ->
+                val isSelected = index == selectedIndex
+                val tint = if (isSelected) PrimaryAccentHover else TextTertiary
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelect(index) }
+                        .padding(vertical = 6.dp)
+                        .testTag("nav_item_${tab.name.lowercase()}"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    // Active marker sits inside the item so it tracks the selection.
+                    Box(
+                        modifier = Modifier
+                            .width(26.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(0.dp, 0.dp, 4.dp, 4.dp))
+                            .background(
+                                if (isSelected) Brush.horizontalGradient(listOf(PrimaryAccent, SecondaryAccent))
+                                else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                            )
+                    )
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tab.label,
+                        tint = tint,
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Text(
+                        text = tab.label,
+                        fontFamily = PlusJakartaSans,
+                        fontSize = if (tab == MainTab.BUDGET) 9.sp else 10.sp,
+                        lineHeight = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        color = tint
                     )
                 }
             }
