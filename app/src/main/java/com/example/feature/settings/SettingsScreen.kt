@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -104,6 +105,8 @@ fun SettingsScreen(
     onStartDayChange: (Int) -> Unit,
     isBalanceHidden: Boolean,
     onToggleBalanceHidden: (Boolean) -> Unit,
+    isBackgroundAnimated: Boolean = true,
+    onToggleBackgroundAnimated: (Boolean) -> Unit = {},
     isAppLockEnabled: Boolean,
     onSetAppPin: (String?) -> Unit,
     onExportJson: suspend () -> String,
@@ -317,6 +320,18 @@ fun SettingsScreen(
                             onCheckedChange = onToggleBalanceHidden
                         )
                     }
+                    GlassDivider()
+                    SettingsRow(
+                        icon = Icons.Default.AutoAwesome,
+                        iconTint = PrimaryAccentHover,
+                        label = "Animasi Latar Belakang",
+                        onClick = { onToggleBackgroundAnimated(!isBackgroundAnimated) }
+                    ) {
+                        GlassSwitchPill(
+                            checked = isBackgroundAnimated,
+                            onCheckedChange = onToggleBackgroundAnimated
+                        )
+                    }
                 }
             }
 
@@ -527,7 +542,7 @@ fun SettingsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "KEPENG PRO v1.1",
+                        text = "KEPENG PRO v2.0",
                         fontFamily = PlusJakartaSans,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp,

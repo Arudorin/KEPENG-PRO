@@ -102,6 +102,9 @@ fun MainApp(viewModel: MainViewModel) {
 
     val coroutineScope = rememberCoroutineScope()
 
+    // Read once, early: every overlay branch below paints its own background.
+    val isBackgroundAnimated by viewModel.isBackgroundAnimated.collectAsStateWithLifecycle()
+
     // Hoisted above the overlay branches so the visible tab survives the add/edit form.
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
     val snackbarHostState = remember { SnackbarHostState() }
@@ -131,7 +134,7 @@ fun MainApp(viewModel: MainViewModel) {
     // If lock is enabled and not unlocked yet
     val pin = appPin
     if (isAppLockEnabled && !isUnlocked && !pin.isNullOrBlank()) {
-        AmbientBackground {
+        AmbientBackground(animated = isBackgroundAnimated) {
             PinLockScreen(
                 correctPin = pin!!,
                 onUnlocked = { viewModel.unlockApp() }
@@ -145,7 +148,7 @@ fun MainApp(viewModel: MainViewModel) {
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
 
     if (!isAuthResolved) {
-        AmbientBackground {
+        AmbientBackground(animated = isBackgroundAnimated) {
             AuthScreen(
                 status = syncStatus,
                 onGoogleSignIn = { token -> viewModel.signInWithGoogle(token) },
@@ -160,7 +163,7 @@ fun MainApp(viewModel: MainViewModel) {
 
     // If onboarding not completed yet
     if (!isOnboardingDone) {
-        AmbientBackground {
+        AmbientBackground(animated = isBackgroundAnimated) {
             OnboardingScreen(
                 onComplete = { startDay, accountName, initialBalance ->
                     viewModel.completeOnboarding(startDay, accountName, initialBalance)
@@ -181,7 +184,7 @@ fun MainApp(viewModel: MainViewModel) {
         val lastUsedAcc by viewModel.lastUsedAccountId.collectAsStateWithLifecycle()
         val lastUsedCat by viewModel.lastUsedCategoryId.collectAsStateWithLifecycle()
 
-        AmbientBackground {
+        AmbientBackground(animated = isBackgroundAnimated) {
         TransactionFormScreen(
             accounts = activeAccounts,
             categories = allCategories,
@@ -221,7 +224,7 @@ fun MainApp(viewModel: MainViewModel) {
 
         BackHandler { isAccountsOpen = false }
 
-        AmbientBackground {
+        AmbientBackground(animated = isBackgroundAnimated) {
         AccountListScreen(
             accounts = allAccounts,
             onAddAccount = { acc -> viewModel.addAccount(acc) },
@@ -242,12 +245,14 @@ fun MainApp(viewModel: MainViewModel) {
 
         BackHandler { isSettingsOpen = false }
 
-        AmbientBackground {
+        AmbientBackground(animated = isBackgroundAnimated) {
         SettingsScreen(
             startDay = startDay,
             onStartDayChange = { day -> viewModel.setStartDay(day) },
             isBalanceHidden = isBalanceHidden,
             onToggleBalanceHidden = { viewModel.toggleBalanceHidden() },
+            isBackgroundAnimated = isBackgroundAnimated,
+            onToggleBackgroundAnimated = { viewModel.setBackgroundAnimated(it) },
             isAppLockEnabled = isAppLockEnabled,
             onSetAppPin = { pin -> viewModel.setAppPin(pin) },
             onExportJson = { viewModel.exportJson() },
@@ -298,7 +303,7 @@ fun MainApp(viewModel: MainViewModel) {
     val budgetViewModel: BudgetViewModel = viewModel()
     val allDebts by budgetViewModel.allDebts.collectAsStateWithLifecycle()
 
-    AmbientBackground {
+    AmbientBackground(animated = isBackgroundAnimated) {
     Scaffold(
         containerColor = Color.Transparent,
         snackbarHost = {

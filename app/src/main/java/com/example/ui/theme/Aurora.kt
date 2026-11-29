@@ -21,6 +21,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -60,52 +74,96 @@ val ScreenBackgroundBrush = Brush.verticalGradient(
     )
 )
 
-/** Ambient mesh: indigo crown, magenta right, cyan left, teal floor. */
+/**
+ * Ambient mesh: indigo crown, magenta right, cyan left, teal floor.
+ *
+ * When [animated] is true the four glows drift slowly, like a lava lamp.
+ *
+ * This is the cheap way to animate it. The blobs are drawn into a layer and
+ * only their *offset* changes per frame, inside `graphicsLayer` — Compose never
+ * recomposes, and the GPU just translates an existing texture. Redrawing four
+ * screen-sized radial gradients every frame would cost far more for a result
+ * nobody could tell apart, since the gradients are low-frequency.
+ *
+ * The drift is deliberately slow (about 30s per cycle) and each blob uses a
+ * different phase, so the motion never lines up into a visible pulse.
+ */
 @Composable
 fun AmbientBackground(
     modifier: Modifier = Modifier,
+    animated: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    // One clock for all four blobs; they differ only by phase offset.
+    val clock = if (animated) {
+        rememberInfiniteTransition(label = "ambient").animateFloat(
+            initialValue = 0f,
+            targetValue = (2 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 30_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "ambientPhase"
+        )
+    } else null
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(ScreenBackgroundBrush)
-            .drawBehind {
-                val w = size.width
-                val h = size.height
+    ) {
+        // Each blob is its own layer so its translation costs nothing to redraw.
+        AmbientBlob(color = AmbientIndigo, phase = clock, offsetPhase = 0f, baseX = 0.50f, baseY = -0.06f, radiusFactor = 1.05f)
+        AmbientBlob(color = AmbientMagenta, phase = clock, offsetPhase = 1.7f, baseX = 1.02f, baseY = 0.10f, radiusFactor = 0.80f)
+        AmbientBlob(color = AmbientCyan, phase = clock, offsetPhase = 3.4f, baseX = -0.10f, baseY = 0.52f, radiusFactor = 0.85f)
+        AmbientBlob(color = AmbientTeal, phase = clock, offsetPhase = 5.0f, baseX = 0.50f, baseY = 1.06f, radiusFactor = 0.90f)
 
+        content()
+    }
+}
+
+/**
+ * A single soft radial glow. Motion is applied through [graphicsLayer], so the
+ * gradient is rasterised once and then only moved.
+ */
+@Composable
+private fun AmbientBlob(
+    color: Color,
+    phase: State<Float>?,
+    offsetPhase: Float,
+    baseX: Float,
+    baseY: Float,
+    radiusFactor: Float
+) {
+    val drift by phase?.let { p ->
+        // Two different frequencies per blob keeps the movement from looking
+        // mechanical; amplitude is a few percent of the screen.
+        androidx.compose.runtime.derivedStateOf {
+            val t = p.value + offsetPhase
+            Offset(
+                x = sin(t * 0.7f) * 0.06f,
+                y = cos(t * 0.5f) * 0.05f
+            )
+        }
+    } ?: remember { mutableStateOf(Offset.Zero) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationX = drift.x * size.width
+                translationY = drift.y * size.height
+            }
+            .drawBehind {
                 drawRect(
                     brush = Brush.radialGradient(
-                        colors = listOf(AmbientIndigo, Color.Transparent),
-                        center = Offset(w * 0.5f, h * -0.06f),
-                        radius = w * 1.05f
-                    )
-                )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(AmbientMagenta, Color.Transparent),
-                        center = Offset(w * 1.02f, h * 0.10f),
-                        radius = w * 0.80f
-                    )
-                )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(AmbientCyan, Color.Transparent),
-                        center = Offset(w * -0.10f, h * 0.52f),
-                        radius = w * 0.85f
-                    )
-                )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(AmbientTeal, Color.Transparent),
-                        center = Offset(w * 0.5f, h * 1.06f),
-                        radius = w * 0.90f
+                        colors = listOf(color, Color.Transparent),
+                        center = Offset(size.width * baseX, size.height * baseY),
+                        radius = size.width * radiusFactor
                     )
                 )
             }
-    ) {
-        content()
-    }
+    )
 }
 
 // ── Glass surfaces ────────────────────────────────────────────────────────────

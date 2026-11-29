@@ -19,6 +19,7 @@ class PreferencesManager(private val context: Context) {
     companion object {
         val KEY_START_DAY = intPreferencesKey("start_day")
         val KEY_BALANCE_HIDDEN = booleanPreferencesKey("is_balance_hidden")
+        val KEY_BG_ANIMATED = booleanPreferencesKey("background_animated")
         val KEY_ONBOARDING_DONE = booleanPreferencesKey("is_onboarding_done")
         val KEY_APP_PIN = stringPreferencesKey("app_pin")
         val KEY_APP_LOCK_ENABLED = booleanPreferencesKey("is_app_lock_enabled")
@@ -31,6 +32,15 @@ class PreferencesManager(private val context: Context) {
 
     val startDayFlow: Flow<Int> = context.dataStore.data.map { prefs ->
         prefs[KEY_START_DAY] ?: 1
+    }
+
+    /** Lava-lamp background animation. On by default; off is a battery choice. */
+    val isBackgroundAnimatedFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_BG_ANIMATED] ?: true
+    }
+
+    suspend fun setBackgroundAnimated(enabled: Boolean) {
+        context.dataStore.edit { prefs -> prefs[KEY_BG_ANIMATED] = enabled }
     }
 
     val isBalanceHiddenFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
