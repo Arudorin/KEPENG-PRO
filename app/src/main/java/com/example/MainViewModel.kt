@@ -1,6 +1,8 @@
 package com.example
 
 import android.app.Application
+import android.net.Uri
+import android.os.Environment
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.database.Account
@@ -12,11 +14,15 @@ import com.example.core.database.Category
 import com.example.core.database.CategorySpend
 import com.example.core.database.DebtEntity
 import com.example.core.database.DebtType
-import com.example.core.database.DefaultCategories
 import com.example.core.database.TransactionEntity
 import com.example.core.database.TransactionType
 import com.example.core.datastore.PreferencesManager
-import com.example.core.money.MoneyFormatter
+import com.example.core.export.BackupCodec
+import com.example.core.export.CsvExportResult
+import com.example.core.export.CsvExporter
+import com.example.core.export.ImportReport
+import com.example.core.export.SampleData
+import com.example.core.export.SampleDataDeletionReport
 import com.example.core.repository.FinanceRepository
 import com.example.core.repository.PeriodSummary
 import com.example.core.time.DateUtils
@@ -31,10 +37,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.nio.charset.StandardCharsets
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -272,204 +280,247 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun exportJson(): String {
-        val root = JSONObject()
-        root.put("app", "KEPENG PRO")
-        root.put("version", 2)
-        root.put("exportedAt", System.currentTimeMillis())
+    /**
+     * Ekspor SEMUA data aplikasi (bukan hanya periode aktif) ke JSON ber-versi skema.
+     * Termasuk akun, kategori, seluruh transaksi, seluruh anggaran, hutang/piutang,
+     * dan pengaturan aplikasi (PIN dalam bentuk hash SHA-256).
+     */
+    suspend fun exportJson(): String = withContext(Dispatchers.IO) {
+        val accounts = repository.getAllAccountsList()
+        val categories = repository.getAllCategoriesList()
+        val transactions = repository.getAllTransactionsList()
+        val budgets = repository.getAllBudgetsList()
+        val debts = repository.getAllDebtsList()
+        val settings = preferencesManager.getSettingsSnapshot()
 
-        val accArray = JSONArray()
-        allAccounts.value.forEach { acc ->
-            val obj = JSONObject()
-            obj.put("id", acc.id)
-            obj.put("name", acc.name)
-            obj.put("type", acc.type)
-            obj.put("initialBalance", acc.initialBalance)
-            obj.put("includeInTotal", acc.includeInTotal)
-            accArray.put(obj)
-        }
-        root.put("accounts", accArray)
-
-        val txArray = JSONArray()
-        periodTransactions.value.forEach { tx ->
-            val obj = JSONObject()
-            obj.put("id", tx.id)
-            obj.put("type", tx.type)
-            obj.put("amount", tx.amount)
-            obj.put("accountId", tx.accountId)
-            obj.put("toAccountId", tx.toAccountId ?: "")
-            obj.put("categoryId", tx.categoryId ?: "")
-            obj.put("date", tx.date)
-            obj.put("note", tx.note ?: "")
-            txArray.put(obj)
-        }
-        root.put("transactions", txArray)
-
-        val debtArray = JSONArray()
-        allDebts.value.forEach { d ->
-            val obj = JSONObject()
-            obj.put("id", d.id)
-            obj.put("title", d.title)
-            obj.put("type", d.type)
-            obj.put("contactPerson", d.contactPerson ?: "")
-            obj.put("totalAmount", d.totalAmount)
-            obj.put("paidAmount", d.paidAmount)
-            obj.put("monthlyPayment", d.monthlyPayment)
-            obj.put("totalTenorMonths", d.totalTenorMonths)
-            obj.put("paidTenorMonths", d.paidTenorMonths)
-            obj.put("isSettled", d.isSettled)
-            debtArray.put(obj)
-        }
-        root.put("debts", debtArray)
-
-        return root.toString(2)
+        BackupCodec.encode(
+            accounts = accounts,
+            categories = categories,
+            transactions = transactions,
+            budgets = budgets,
+            debts = debts,
+            settings = settings
+        )
     }
 
-    fun importJson(json: String): Boolean {
-        return try {
-            val root = JSONObject(json)
-            val txArray = root.optJSONArray("transactions")
-            if (txArray != null) {
-                viewModelScope.launch {
-                    for (i in 0 until txArray.length()) {
-                        val obj = txArray.getJSONObject(i)
-                        val entity = TransactionEntity(
-                            id = obj.getString("id"),
-                            type = obj.getString("type"),
-                            amount = obj.getLong("amount"),
-                            accountId = obj.getString("accountId"),
-                            toAccountId = obj.optString("toAccountId").ifEmpty { null },
-                            categoryId = obj.optString("categoryId").ifEmpty { null },
-                            date = obj.getInt("date"),
-                            note = obj.optString("note").ifEmpty { null }
-                        )
-                        repository.insertTransaction(entity)
-                    }
+    /**
+     * Impor JSON cadangan dengan validasi skema dan penulisan atomik (satu transaksi Room).
+     * Upsert berdasarkan ID sehingga impor berulang tidak membuat duplikat.
+     */
+    suspend fun importJson(json: String): Result<ImportReport> = withContext(Dispatchers.IO) {
+        try {
+            val data = BackupCodec.decode(json)
+            var report = repository.importBackup(data)
+
+            val settings = data.settings
+            if (settings != null) {
+                report = try {
+                    preferencesManager.restoreSettings(settings)
+                    report.copy(settingsRestored = true)
+                } catch (e: Exception) {
+                    report.copy(
+                        warnings = report.warnings + "Pengaturan gagal dipulihkan: ${e.message ?: e.javaClass.simpleName}"
+                    )
                 }
-                true
-            } else false
+            }
+
+            Result.success(report)
         } catch (e: Exception) {
-            false
+            Result.failure(e)
         }
     }
 
-    fun exportCsv(): String {
-        val sb = StringBuilder()
-        sb.append("ID;Tanggal;Tipe;Kategori;Akun;Nominal;Catatan\n")
-        val categoriesMap = allCategories.value.associateBy { it.id }
-        val accountsMap = allAccounts.value.associateBy { it.id }
+    /**
+     * Ekspor SEMUA transaksi ke berkas CSV di penyimpanan aplikasi
+     * (`Android/data/<pkg>/files/Download/KEPENG_PRO/`).
+     * Header selalu disertakan dan setiap field di-escape sesuai RFC 4180.
+     */
+    suspend fun exportCsv(): CsvExportResult = withContext(Dispatchers.IO) {
+        val accounts = repository.getAllAccountsList()
+        val categories = repository.getAllCategoriesList()
+        val transactions = repository.getAllTransactionsList()
 
-        periodTransactions.value.forEach { tx ->
-            val dateStr = DateUtils.formatFullDate(DateUtils.fromEpochDay(tx.date))
-            val catName = categoriesMap[tx.categoryId]?.name ?: if (tx.type == "TRANSFER") "Transfer" else "-"
-            val accName = accountsMap[tx.accountId]?.name ?: "-"
-            sb.append("${tx.id};$dateStr;${tx.type};$catName;$accName;${tx.amount};\"${tx.note ?: ""}\"\n")
+        // BOM UTF-8 agar Excel mendeteksi encoding dengan benar (terutama karakter non-ASCII).
+        val content = CsvExporter.build(
+            transactions = transactions,
+            accounts = accounts,
+            categories = categories,
+            startDay = startDay.value,
+            includeBom = true
+        )
+        val file = csvTargetFile()
+        file.parentFile?.mkdirs()
+        file.writeText(content, StandardCharsets.UTF_8)
+
+        CsvExportResult(file = file, rowCount = transactions.size, content = content)
+    }
+
+    private fun csvTargetFile(): File {
+        val app = getApplication<Application>()
+        val baseDir = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: app.getExternalFilesDir(null)
+            ?: app.filesDir
+        val exportDir = File(baseDir, "KEPENG_PRO")
+        val stamp = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
+        val time = java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HHmmss"))
+        return File(exportDir, "kepeng_transaksi_${stamp}_$time.csv")
+    }
+
+    /** Tulis teks (JSON/CSV) ke URI hasil ACTION_CREATE_DOCUMENT. */
+    suspend fun writeTextToUri(uri: Uri, content: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val resolver = getApplication<Application>().contentResolver
+            val bytes = content.toByteArray(StandardCharsets.UTF_8)
+            val stream = try {
+                // Mode "wt" memotong isi berkas lama (truncate).
+                resolver.openOutputStream(uri, "wt") ?: resolver.openOutputStream(uri, "w")
+            } catch (e: Exception) {
+                // Sebagian penyedia dokumen tidak mendukung mode "wt".
+                resolver.openOutputStream(uri, "w")
+            } ?: return@withContext Result.failure(IllegalStateException("Tidak bisa membuka berkas tujuan."))
+            stream.use { it.write(bytes) }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
         }
-        return sb.toString()
+    }
+
+    /** Baca teks dari URI hasil ACTION_OPEN_DOCUMENT. */
+    suspend fun readTextFromUri(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val resolver = getApplication<Application>().contentResolver
+            val stream = resolver.openInputStream(uri)
+                ?: return@withContext Result.failure(IllegalStateException("Tidak bisa membuka berkas sumber."))
+            val text = stream.use { it.readBytes().toString(StandardCharsets.UTF_8) }
+            // Buang BOM UTF-8 (mis. berkas yang disunting di Notepad) agar JSON valid.
+            Result.success(text.removePrefix("\uFEFF"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Hapus data contoh/simulasi tanpa menyentuh akun pengguna. */
+    suspend fun deleteSampleData(): Result<SampleDataDeletionReport> = withContext(Dispatchers.IO) {
+        try {
+            Result.success(repository.deleteSampleData())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     fun seedSampleData() {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val today = LocalDate.now()
             val todayEpoch = DateUtils.toEpochDay(today)
             val yesterdayEpoch = DateUtils.toEpochDay(today.minusDays(1))
             val twoDaysAgoEpoch = DateUtils.toEpochDay(today.minusDays(2))
 
-            val accList = activeAccounts.value
-            if (accList.isNotEmpty()) {
-                val primaryAcc = accList.first().id
-                val bankAcc = accList.getOrNull(1)?.id ?: primaryAcc
+            val accList = repository.getAllAccountsList().filter { !it.isArchived }
+            if (accList.isEmpty()) return@launch
 
-                val sampleTransactions = listOf(
-                    TransactionEntity(
-                        id = UUID.randomUUID().toString(),
-                        type = TransactionType.INCOME.name,
-                        amount = 7500000L,
-                        accountId = bankAcc,
-                        categoryId = "CAT_INC_1", // Gaji
-                        date = twoDaysAgoEpoch,
-                        note = "Gaji Bulanan"
-                    ),
-                    TransactionEntity(
-                        id = UUID.randomUUID().toString(),
-                        type = TransactionType.EXPENSE.name,
-                        amount = 45000L,
-                        accountId = primaryAcc,
-                        categoryId = "CAT_EXP_1",
-                        date = todayEpoch,
-                        note = "Makan siang ayam geprek & es teh"
-                    ),
-                    TransactionEntity(
-                        id = UUID.randomUUID().toString(),
-                        type = TransactionType.EXPENSE.name,
-                        amount = 28000L,
-                        accountId = primaryAcc,
-                        categoryId = "CAT_EXP_1",
-                        date = todayEpoch,
-                        note = "Kopi susu sore"
-                    ),
-                    TransactionEntity(
-                        id = UUID.randomUUID().toString(),
-                        type = TransactionType.EXPENSE.name,
-                        amount = 50000L,
-                        accountId = primaryAcc,
-                        categoryId = "CAT_EXP_3",
-                        date = yesterdayEpoch,
-                        note = "Isi Pertamax motor"
-                    ),
-                    TransactionEntity(
-                        id = UUID.randomUUID().toString(),
-                        type = TransactionType.EXPENSE.name,
-                        amount = 175000L,
-                        accountId = bankAcc,
-                        categoryId = "CAT_EXP_4",
-                        date = twoDaysAgoEpoch,
-                        note = "Token listrik PLN"
+            val primaryAcc = accList.first().id
+            val bankAcc = accList.getOrNull(1)?.id ?: primaryAcc
+
+            val sampleTransactions = listOf(
+                TransactionEntity(
+                    id = SampleData.TX_SALARY_ID,
+                    type = TransactionType.INCOME.name,
+                    amount = 7500000L,
+                    accountId = bankAcc,
+                    categoryId = "CAT_INC_1", // Gaji
+                    date = twoDaysAgoEpoch,
+                    note = SampleData.NOTE_SALARY
+                ),
+                TransactionEntity(
+                    id = SampleData.TX_LUNCH_ID,
+                    type = TransactionType.EXPENSE.name,
+                    amount = 45000L,
+                    accountId = primaryAcc,
+                    categoryId = "CAT_EXP_1",
+                    date = todayEpoch,
+                    note = SampleData.NOTE_LUNCH
+                ),
+                TransactionEntity(
+                    id = SampleData.TX_COFFEE_ID,
+                    type = TransactionType.EXPENSE.name,
+                    amount = 28000L,
+                    accountId = primaryAcc,
+                    categoryId = "CAT_EXP_1",
+                    date = todayEpoch,
+                    note = SampleData.NOTE_COFFEE
+                ),
+                TransactionEntity(
+                    id = SampleData.TX_FUEL_ID,
+                    type = TransactionType.EXPENSE.name,
+                    amount = 50000L,
+                    accountId = primaryAcc,
+                    categoryId = "CAT_EXP_3",
+                    date = yesterdayEpoch,
+                    note = SampleData.NOTE_FUEL
+                ),
+                TransactionEntity(
+                    id = SampleData.TX_ELECTRICITY_ID,
+                    type = TransactionType.EXPENSE.name,
+                    amount = 175000L,
+                    accountId = bankAcc,
+                    categoryId = "CAT_EXP_4",
+                    date = twoDaysAgoEpoch,
+                    note = SampleData.NOTE_ELECTRICITY
+                )
+            )
+            sampleTransactions.forEach { repository.insertTransaction(it) }
+
+            val sampleDebts = listOf(
+                DebtEntity(
+                    id = SampleData.DEBT_LAPTOP_ID,
+                    title = SampleData.TITLE_LAPTOP,
+                    type = DebtType.CICILAN.name,
+                    contactPerson = "BCA Finance",
+                    totalAmount = 12000000L,
+                    paidAmount = 5000000L,
+                    monthlyPayment = 1000000L,
+                    totalTenorMonths = 12,
+                    paidTenorMonths = 5,
+                    accountId = bankAcc,
+                    note = "Cicilan 0% 12 bulan"
+                ),
+                DebtEntity(
+                    id = SampleData.DEBT_FRIEND_ID,
+                    title = SampleData.TITLE_FRIEND,
+                    type = DebtType.PIUTANG.name,
+                    contactPerson = "Budi Santoso",
+                    totalAmount = 1500000L,
+                    paidAmount = 500000L,
+                    note = "Dipinjam untuk biaya darurat"
+                ),
+                DebtEntity(
+                    id = SampleData.DEBT_VEHICLE_ID,
+                    title = SampleData.TITLE_VEHICLE,
+                    type = DebtType.HUTANG.name,
+                    contactPerson = "Adira Finance",
+                    totalAmount = 18000000L,
+                    paidAmount = 12000000L,
+                    monthlyPayment = 1500000L,
+                    totalTenorMonths = 12,
+                    paidTenorMonths = 8,
+                    accountId = bankAcc,
+                    note = "Jatuh tempo tgl 25 tiap bulan"
+                )
+            )
+            sampleDebts.forEach { repository.insertDebt(it) }
+
+            val periodKey = currentPeriod.value.key
+            val hasTotalBudget = repository.getAllBudgetsList()
+                .any { it.periodKey == periodKey && it.categoryId == null }
+            if (!hasTotalBudget) {
+                repository.upsertBudget(
+                    Budget(
+                        id = SampleData.BUDGET_ID_PREFIX + periodKey,
+                        periodKey = periodKey,
+                        categoryId = null,
+                        amount = 5_000_000L
                     )
                 )
-
-                sampleTransactions.forEach { repository.insertTransaction(it) }
-
-                // Sample Debts & Installments
-                val sampleDebts = listOf(
-                    DebtEntity(
-                        id = UUID.randomUUID().toString(),
-                        title = "Cicilan Laptop Kantor",
-                        type = DebtType.CICILAN.name,
-                        contactPerson = "BCA Finance",
-                        totalAmount = 12000000L,
-                        paidAmount = 5000000L,
-                        monthlyPayment = 1000000L,
-                        totalTenorMonths = 12,
-                        paidTenorMonths = 5,
-                        accountId = bankAcc,
-                        note = "Cicilan 0% 12 bulan"
-                    ),
-                    DebtEntity(
-                        id = UUID.randomUUID().toString(),
-                        title = "Pinjaman ke Rekan Kerja",
-                        type = DebtType.PIUTANG.name,
-                        contactPerson = "Budi Santoso",
-                        totalAmount = 1500000L,
-                        paidAmount = 500000L,
-                        note = "Dipinjam untuk biaya darurat"
-                    ),
-                    DebtEntity(
-                        id = UUID.randomUUID().toString(),
-                        title = "Kredit Kendaraan Bermotor",
-                        type = DebtType.HUTANG.name,
-                        contactPerson = "Adira Finance",
-                        totalAmount = 18000000L,
-                        paidAmount = 12000000L,
-                        monthlyPayment = 1500000L,
-                        totalTenorMonths = 12,
-                        paidTenorMonths = 8,
-                        accountId = bankAcc,
-                        note = "Jatuh tempo tgl 25 tiap bulan"
-                    )
-                )
-
-                sampleDebts.forEach { repository.insertDebt(it) }
             }
         }
     }

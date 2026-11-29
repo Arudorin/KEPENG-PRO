@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.security.PinHasher
 import com.example.core.ui.OfflineStatusBadge
 import com.example.ui.theme.BackgroundRoot
 import com.example.ui.theme.DeepCarmine
@@ -162,7 +163,7 @@ fun PinLockScreen(
                                                 val newPin = enteredPin + key
                                                 enteredPin = newPin
                                                 if (newPin.length == 4) {
-                                                    if (newPin == correctPin) {
+                                                    if (PinHasher.matches(newPin, correctPin)) {
                                                         onUnlocked()
                                                     } else {
                                                         isError = true
