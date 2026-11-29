@@ -227,30 +227,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Debt & Installment Actions
-    fun addDebt(debt: DebtEntity) {
-        viewModelScope.launch {
-            repository.insertDebt(debt)
-        }
-    }
-
-    fun updateDebt(debt: DebtEntity) {
-        viewModelScope.launch {
-            repository.updateDebt(debt)
-        }
-    }
-
-    fun deleteDebt(id: String) {
-        viewModelScope.launch {
-            repository.deleteDebt(id)
-        }
-    }
-
-    fun recordDebtPayment(debt: DebtEntity, paymentAmount: Long, accountId: String, note: String?) {
-        viewModelScope.launch {
-            repository.recordDebtPayment(debt, paymentAmount, accountId, note)
-        }
-    }
+    // Debt & installment mutations live in BudgetViewModel now that the budget and
+    // debt screens are merged into a single "Anggaran & Kewajiban" tab.
 
     fun upsertBudget(budget: Budget) {
         viewModelScope.launch {

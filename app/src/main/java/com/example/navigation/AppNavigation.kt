@@ -40,13 +40,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.MainViewModel
 import com.example.core.database.TransactionEntity
 import com.example.feature.account.AccountListScreen
-import com.example.feature.debt.DebtInstallmentScreen
+import com.example.feature.budget.BudgetScreen
+import com.example.feature.budget.BudgetSection
+import com.example.feature.budget.BudgetViewModel
 import com.example.feature.home.HomeScreen
 import com.example.feature.onboarding.OnboardingScreen
 import com.example.feature.report.ReportScreen
@@ -67,7 +71,7 @@ import kotlinx.coroutines.launch
 enum class MainTab(val label: String, val icon: ImageVector) {
     HOME("Beranda", Icons.Default.Home),
     TRANSACTIONS("Transaksi", Icons.Default.Receipt),
-    BUDGET("Anggaran", Icons.Default.CreditCard),
+    BUDGET("Anggaran & Kewajiban", Icons.Default.CreditCard),
     REPORTS("Laporan", Icons.Default.Assessment)
 }
 
@@ -226,8 +230,18 @@ fun MainApp(viewModel: MainViewModel) {
     val activeAccounts by viewModel.activeAccounts.collectAsStateWithLifecycle()
     val allAccounts by viewModel.allAccounts.collectAsStateWithLifecycle()
     val allCategories by viewModel.allCategories.collectAsStateWithLifecycle()
-    val allDebts by viewModel.allDebts.collectAsStateWithLifecycle()
     val categorySpends by viewModel.categorySpends.collectAsStateWithLifecycle()
+    val periodBudgets by viewModel.periodBudgets.collectAsStateWithLifecycle()
+    val totalBudget by viewModel.totalBudget.collectAsStateWithLifecycle()
+
+    // Section internal tab gabungan, di-hoist agar tautan dari Beranda bisa langsung
+    // membuka mode kewajiban.
+    var budgetSection by remember { mutableStateOf(BudgetSection.BUDGET) }
+
+    // ViewModel tab gabungan "Anggaran & Kewajiban": satu-satunya pintu operasi
+    // hutang/piutang/cicilan (data tetap di Room).
+    val budgetViewModel: BudgetViewModel = viewModel()
+    val allDebts by budgetViewModel.allDebts.collectAsStateWithLifecycle()
 
     Scaffold(
         containerColor = BackgroundRoot,
@@ -270,9 +284,11 @@ fun MainApp(viewModel: MainViewModel) {
                             Text(
                                 text = tab.label,
                                 fontFamily = Rajdhani,
-                                fontSize = 12.sp,
+                                fontSize = if (tab == MainTab.BUDGET) 10.sp else 12.sp,
+                                lineHeight = 11.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
+                                maxLines = 2,
+                                textAlign = TextAlign.Center
                             )
                         },
                         colors = NavigationBarItemDefaults.colors(
@@ -311,6 +327,7 @@ fun MainApp(viewModel: MainViewModel) {
                             coroutineScope.launch { pagerState.animateScrollToPage(1) }
                         },
                         onNavigateDebts = {
+                            budgetSection = BudgetSection.DEBT
                             coroutineScope.launch { pagerState.animateScrollToPage(2) }
                         },
                         onNavigateSettings = { isSettingsOpen = true },
@@ -330,14 +347,25 @@ fun MainApp(viewModel: MainViewModel) {
                 }
 
                 2 -> {
-                    // Tab 3: "Anggaran" (Hutang, Piutang, Cicilan)
-                    DebtInstallmentScreen(
+                    // Tab 3: "Anggaran & Kewajiban" — anggaran + hutang/piutang/cicilan dalam satu layar.
+                    BudgetScreen(
+                        currentPeriod = currentPeriod,
+                        budgets = periodBudgets,
+                        totalBudget = totalBudget,
+                        totalSpent = periodSummary.totalExpense,
+                        categorySpends = categorySpends,
+                        categories = allCategories,
                         debts = allDebts,
                         accounts = activeAccounts,
-                        onAddDebt = { debt -> viewModel.addDebt(debt) },
-                        onDeleteDebt = { id -> viewModel.deleteDebt(id) },
+                        selectedSection = budgetSection,
+                        onSectionSelected = { budgetSection = it },
+                        onUpsertBudget = { budget -> viewModel.upsertBudget(budget) },
+                        onDeleteBudget = { id -> viewModel.deleteBudget(id) },
+                        onCopyFromPrevious = { viewModel.copyBudgetsFromPreviousPeriod() },
+                        onAddDebt = { debt -> budgetViewModel.insertDebt(debt) },
+                        onDeleteDebt = { id -> budgetViewModel.deleteDebt(id) },
                         onRecordPayment = { debt, amount, accId, note ->
-                            viewModel.recordDebtPayment(debt, amount, accId, note)
+                            budgetViewModel.recordDebtPayment(debt, amount, accId, note)
                         }
                     )
                 }
