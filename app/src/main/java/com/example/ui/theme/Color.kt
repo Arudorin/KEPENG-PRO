@@ -7,11 +7,30 @@ import androidx.compose.ui.graphics.Color
 
 // Background gradient stops: #0B0E18 → #11131D
 val BackgroundBaseStart = Color(0xFF0B0E18)
+val BackgroundBaseMid = Color(0xFF0E1119)
 val BackgroundBaseEnd = Color(0xFF11131D)
 
 // Frosted glass card/surface: rgba(25,27,38,0.65) → rgba(35,38,54,0.45)
 val CardSurfaceStart = Color(0xA6191B26) // 65% opacity
 val CardSurfaceEnd = Color(0x73232636)   // 45% opacity
+
+// Raised glass overlay — one layer above the resting card.
+val CardSurfaceRaisedStart = Color(0x8C232636) // ~55%
+val CardSurfaceRaisedEnd = Color(0x732D3146)   // ~45%
+
+// Ambient mesh glows painted behind every screen.
+val AmbientIndigo = Color(0x386366F1)   // 22%
+val AmbientMagenta = Color(0x24D946EF)  // 14%
+val AmbientCyan = Color(0x2106B6D4)     // 13%
+val AmbientTeal = Color(0x1A14B8A6)     // 10%
+
+// Stronger accent stroke for selected chips / segmented controls.
+val StrokeAccentStrong = Color(0x736366F1) // 45%
+val StrokeSubtle = Color(0x14FFFFFF)       // 8% white — same value as BorderSubtle
+
+// Floating bottom navigation track.
+val NavGlassTop = Color(0xD111131D)     // 82% — nearly opaque so text stays legible
+val NavGlassBottom = Color(0xC70B0E18)  // 78%
 
 // Primary Accent: #6366F1 (Electric Indigo)
 val PrimaryAccent = Color(0xFF6366F1)
