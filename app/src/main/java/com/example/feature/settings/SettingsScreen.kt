@@ -1,8 +1,8 @@
 package com.example.feature.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
@@ -57,10 +58,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.export.CsvExportResult
+import com.example.core.export.ImportReport
+import com.example.core.export.SampleDataDeletionReport
 import com.example.core.ui.GlassCard
 import com.example.core.ui.TacticalCard
 import com.example.ui.theme.BackgroundRoot
@@ -86,24 +89,79 @@ fun SettingsScreen(
     onToggleBalanceHidden: (Boolean) -> Unit,
     isAppLockEnabled: Boolean,
     onSetAppPin: (String?) -> Unit,
-    onExportJson: () -> String,
-    onImportJson: (String) -> Boolean,
-    onExportCsv: () -> String,
+    onExportJson: suspend () -> String,
+    onImportJson: suspend (String) -> Result<ImportReport>,
+    onExportCsv: suspend () -> CsvExportResult,
+    onWriteTextToUri: suspend (Uri, String) -> Result<Unit>,
+    onReadTextFromUri: suspend (Uri) -> Result<String>,
+    onDeleteSampleData: suspend () -> Result<SampleDataDeletionReport>,
     onSeedSampleData: () -> Unit,
     onNavigateAccounts: () -> Unit,
     onNavigateBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showPinDialog by remember { mutableStateOf(false) }
     var showStartDayDialog by remember { mutableStateOf(false) }
-    var showBackupDialog by remember { mutableStateOf(false) }
-    var showRestoreDialog by remember { mutableStateOf(false) }
-    var backupJsonString by remember { mutableStateOf("") }
-    var restoreInputString by remember { mutableStateOf("") }
+    var showDeleteSampleDialog by remember { mutableStateOf(false) }
+    var importReportText by remember { mutableStateOf<String?>(null) }
+    var isBusy by remember { mutableStateOf(false) }
+    // Konten yang menunggu berkas tujuan dipilih lewat ACTION_CREATE_DOCUMENT.
+    var pendingJson by remember { mutableStateOf<String?>(null) }
+    var pendingCsv by remember { mutableStateOf<String?>(null) }
+
+    fun showMessage(message: String) {
+        coroutineScope.launch { snackbarHostState.showSnackbar(message) }
+    }
+
+    val createJsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val content = pendingJson
+        pendingJson = null
+        if (uri == null || content == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            onWriteTextToUri(uri, content)
+                .onSuccess { showMessage("Cadangan JSON berhasil disimpan ke berkas.") }
+                .onFailure { showMessage("Gagal menulis JSON: ${it.message ?: "kesalahan tidak dikenal"}") }
+        }
+    }
+
+    val createCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        val content = pendingCsv
+        pendingCsv = null
+        if (uri == null || content == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            onWriteTextToUri(uri, content)
+                .onSuccess { showMessage("CSV berhasil disimpan ke berkas.") }
+                .onFailure { showMessage("Gagal menulis CSV: ${it.message ?: "kesalahan tidak dikenal"}") }
+        }
+    }
+
+    val openJsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            isBusy = true
+            val json = onReadTextFromUri(uri)
+            if (json.isFailure) {
+                isBusy = false
+                showMessage("Gagal membaca berkas: ${json.exceptionOrNull()?.message ?: "kesalahan tidak dikenal"}")
+                return@launch
+            }
+            val result = onImportJson(json.getOrThrow())
+            isBusy = false
+            importReportText = result.fold(
+                onSuccess = { report -> report.summaryText() },
+                onFailure = { error -> "Impor dibatalkan: ${error.message ?: "format tidak valid"}" }
+            )
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -364,42 +422,59 @@ fun SettingsScreen(
                 SettingsSectionHeader("DATA & CADANGAN LOKAL")
                 GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 16) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // Backup JSON
+                        // Backup JSON -> ACTION_CREATE_DOCUMENT
                         SettingsActionRow(
                             icon = Icons.Default.FileUpload,
                             iconTint = TacticalMint,
                             title = "Cadangkan Data (JSON)",
-                            subtitle = "Salin seluruh data akun, kategori, transaksi & anggaran",
+                            subtitle = "Simpan seluruh akun, kategori, transaksi, anggaran, hutang & pengaturan ke berkas",
                             onClick = {
-                                backupJsonString = onExportJson()
-                                showBackupDialog = true
+                                if (isBusy) return@SettingsActionRow
+                                coroutineScope.launch {
+                                    isBusy = true
+                                    val json = runCatching { onExportJson() }
+                                    isBusy = false
+                                    json.onSuccess { content ->
+                                        pendingJson = content
+                                        createJsonLauncher.launch("kepeng_backup_${todayStamp()}.json")
+                                    }.onFailure {
+                                        showMessage("Gagal menyiapkan JSON: ${it.message ?: "kesalahan tidak dikenal"}")
+                                    }
+                                }
                             }
                         )
 
-                        // Restore JSON
+                        // Restore JSON -> ACTION_OPEN_DOCUMENT
                         SettingsActionRow(
                             icon = Icons.Default.FileDownload,
                             iconTint = NeonCrimson,
                             title = "Pulihkan Data (JSON)",
-                            subtitle = "Impor data dari berkas cadangan JSON",
+                            subtitle = "Pilih berkas cadangan JSON untuk diimpor (upsert berdasarkan ID)",
                             onClick = {
-                                restoreInputString = ""
-                                showRestoreDialog = true
+                                if (isBusy) return@SettingsActionRow
+                                openJsonLauncher.launch(arrayOf("*/*"))
                             }
                         )
 
-                        // Export CSV
+                        // Export CSV -> ACTION_CREATE_DOCUMENT
                         SettingsActionRow(
                             icon = Icons.Default.Download,
                             iconTint = ElectricCyan,
                             title = "Ekspor Transaksi (CSV)",
-                            subtitle = "Format tabel kompatibel dengan Excel & Google Sheets",
+                            subtitle = "Semua transaksi + periode, kompatibel Excel & Google Sheets",
                             onClick = {
-                                val csv = onExportCsv()
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("KEPENG_CSV", csv))
+                                if (isBusy) return@SettingsActionRow
                                 coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("CSV berhasil disalin ke papan klip (Clipboard)!")
+                                    isBusy = true
+                                    val csv = runCatching { onExportCsv() }
+                                    isBusy = false
+                                    csv.onSuccess { result ->
+                                        pendingCsv = result.content
+                                        showMessage("${result.rowCount} transaksi disiapkan; salinan lokal: ${result.file.name}")
+                                        createCsvLauncher.launch(result.file.name)
+                                    }.onFailure {
+                                        showMessage("Gagal menyiapkan CSV: ${it.message ?: "kesalahan tidak dikenal"}")
+                                    }
                                 }
                             }
                         )
@@ -412,10 +487,17 @@ fun SettingsScreen(
                             subtitle = "Tambahkan beberapa contoh transaksi untuk eksplorasi",
                             onClick = {
                                 onSeedSampleData()
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Data simulasi berhasil dimuat!")
-                                }
+                                showMessage("Data simulasi berhasil dimuat!")
                             }
+                        )
+
+                        // Delete Sample Data
+                        SettingsActionRow(
+                            icon = Icons.Default.Delete,
+                            iconTint = NeonCrimson,
+                            title = "Hapus Data Contoh",
+                            subtitle = "Hapus transaksi, hutang & anggaran simulasi; akun Anda tetap aman",
+                            onClick = { showDeleteSampleDialog = true }
                         )
                     }
                 }
@@ -488,108 +570,70 @@ fun SettingsScreen(
             )
         }
 
-        // Backup Dialog
-        if (showBackupDialog) {
+        // Delete sample data confirmation
+        if (showDeleteSampleDialog) {
             AlertDialog(
-                onDismissRequest = { showBackupDialog = false },
+                onDismissRequest = { showDeleteSampleDialog = false },
                 containerColor = SurfaceElevated,
-                title = { Text("Cadangan JSON KEPENG PRO", color = TextPrimary, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk) },
+                title = { Text("Hapus Data Contoh?", color = TextPrimary, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk) },
                 text = {
-                    Column {
-                        Text(
-                            text = "Data cadangan siap disalin. Simpan teks ini dengan aman:",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                            fontFamily = SpaceGrotesk
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = backupJsonString,
-                            onValueChange = {},
-                            readOnly = true,
-                            maxLines = 6,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                focusedContainerColor = SurfaceInput,
-                                unfocusedContainerColor = SurfaceInput
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    Text(
+                        text = "Semua transaksi, hutang/piutang, dan anggaran contoh akan dihapus. Akun dan data buatan Anda tidak akan disentuh.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        fontFamily = SpaceGrotesk
+                    )
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("KEPENG_BACKUP", backupJsonString))
-                        showBackupDialog = false
+                        showDeleteSampleDialog = false
                         coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Cadangan JSON disalin ke papan klip!")
+                            isBusy = true
+                            val result = onDeleteSampleData()
+                            isBusy = false
+                            result.onSuccess { report -> showMessage(report.summaryText()) }
+                                .onFailure { showMessage("Gagal menghapus data contoh: ${it.message ?: "kesalahan tidak dikenal"}") }
                         }
                     }) {
-                        Text("Salin ke Clipboard", color = NeonCrimson, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk)
+                        Text("Hapus", color = NeonCrimson, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk)
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showBackupDialog = false }) {
-                        Text("Tutup", color = TextSecondary, fontFamily = SpaceGrotesk)
+                    TextButton(onClick = { showDeleteSampleDialog = false }) {
+                        Text("Batal", color = TextSecondary, fontFamily = SpaceGrotesk)
                     }
                 }
             )
         }
 
-        // Restore Dialog
-        if (showRestoreDialog) {
+        // Import result report
+        if (importReportText != null) {
             AlertDialog(
-                onDismissRequest = { showRestoreDialog = false },
+                onDismissRequest = { importReportText = null },
                 containerColor = SurfaceElevated,
-                title = { Text("Pulihkan Cadangan JSON", color = TextPrimary, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk) },
+                title = { Text("Laporan Impor", color = TextPrimary, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk) },
                 text = {
                     Column {
                         Text(
-                            text = "Tempel teks cadangan JSON di bawah ini:",
+                            text = importReportText ?: "",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                             fontFamily = SpaceGrotesk
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = restoreInputString,
-                            onValueChange = { restoreInputString = it },
-                            placeholder = { Text("{\"version\":1,...}", color = TextTertiary) },
-                            maxLines = 6,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                focusedContainerColor = SurfaceInput,
-                                unfocusedContainerColor = SurfaceInput
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
-                        val success = onImportJson(restoreInputString)
-                        showRestoreDialog = false
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar(
-                                if (success) "Data berhasil dipulihkan!" else "Format cadangan tidak valid."
-                            )
-                        }
-                    }) {
-                        Text("Pulihkan", color = NeonCrimson, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showRestoreDialog = false }) {
-                        Text("Batal", color = TextSecondary, fontFamily = SpaceGrotesk)
+                    TextButton(onClick = { importReportText = null }) {
+                        Text("Tutup", color = NeonCrimson, fontWeight = FontWeight.Bold, fontFamily = SpaceGrotesk)
                     }
                 }
             )
         }
     }
 }
+
+private fun todayStamp(): String =
+    java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
 
 @Composable
 fun SettingsSectionHeader(title: String) {
