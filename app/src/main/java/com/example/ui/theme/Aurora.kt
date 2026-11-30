@@ -37,6 +37,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -100,7 +101,7 @@ fun AmbientBackground(
             initialValue = 0f,
             targetValue = (2 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 30_000, easing = LinearEasing),
+                animation = tween(durationMillis = 22_000, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "ambientPhase"
@@ -113,10 +114,10 @@ fun AmbientBackground(
             .background(ScreenBackgroundBrush)
     ) {
         // Each blob is its own layer so its translation costs nothing to redraw.
-        AmbientBlob(color = AmbientIndigo, phase = clock, offsetPhase = 0f, baseX = 0.50f, baseY = -0.06f, radiusFactor = 1.05f)
-        AmbientBlob(color = AmbientMagenta, phase = clock, offsetPhase = 1.7f, baseX = 1.02f, baseY = 0.10f, radiusFactor = 0.80f)
-        AmbientBlob(color = AmbientCyan, phase = clock, offsetPhase = 3.4f, baseX = -0.10f, baseY = 0.52f, radiusFactor = 0.85f)
-        AmbientBlob(color = AmbientTeal, phase = clock, offsetPhase = 5.0f, baseX = 0.50f, baseY = 1.06f, radiusFactor = 0.90f)
+        AmbientBlob(color = AmbientIndigo, phase = clock, offsetPhase = 0f, baseX = 0.50f, baseY = -0.02f, radiusFactor = 0.85f)
+        AmbientBlob(color = AmbientMagenta, phase = clock, offsetPhase = 1.7f, baseX = 1.00f, baseY = 0.12f, radiusFactor = 0.65f)
+        AmbientBlob(color = AmbientCyan, phase = clock, offsetPhase = 3.4f, baseX = -0.05f, baseY = 0.52f, radiusFactor = 0.70f)
+        AmbientBlob(color = AmbientTeal, phase = clock, offsetPhase = 5.0f, baseX = 0.50f, baseY = 1.02f, radiusFactor = 0.75f)
 
         content()
     }
@@ -136,35 +137,55 @@ private fun AmbientBlob(
     radiusFactor: Float
 ) {
     val drift by phase?.let { p ->
-        // Two different frequencies per blob keeps the movement from looking
-        // mechanical; amplitude is a few percent of the screen.
         androidx.compose.runtime.derivedStateOf {
             val t = p.value + offsetPhase
             Offset(
-                x = sin(t * 0.7f) * 0.06f,
-                y = cos(t * 0.5f) * 0.05f
+                x = sin(t * 0.7f) * DRIFT_X,
+                y = cos(t * 0.5f) * DRIFT_Y
             )
         }
     } ?: remember { mutableStateOf(Offset.Zero) }
 
+    // The layer is deliberately larger than the viewport. A blob drawn on a
+    // fillMaxSize layer and then translated leaves a hard empty strip along the
+    // edge it moved away from — that was the "moving box" edge on screen. The
+    // overscan below is wider than the maximum drift, so no edge is ever visible.
+    val overscan = 1f + 2f * maxOf(DRIFT_X, DRIFT_Y)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                translationX = drift.x * size.width
-                translationY = drift.y * size.height
-            }
-            .drawBehind {
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(color, Color.Transparent),
-                        center = Offset(size.width * baseX, size.height * baseY),
-                        radius = size.width * radiusFactor
+            .clipToBounds()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // Scale the layer up, then offset it; the extra area is what
+                    // keeps the gradient edge off screen while it drifts.
+                    scaleX = overscan
+                    scaleY = overscan
+                    translationX = drift.x * size.width
+                    translationY = drift.y * size.height
+                }
+                .drawBehind {
+                    // A radial gradient fills the whole rect with its end colour,
+                    // so it is drawn as a full-bleed rect rather than a circle.
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(color, color.copy(alpha = color.alpha * 0.55f), Color.Transparent),
+                            center = Offset(size.width * baseX, size.height * baseY),
+                            radius = size.width * radiusFactor
+                        )
                     )
-                )
-            }
-    )
+                }
+        )
+    }
 }
+
+/** Peak drift as a fraction of screen size. Must stay below the overscan. */
+private const val DRIFT_X = 0.16f
+private const val DRIFT_Y = 0.13f
 
 // ── Glass surfaces ────────────────────────────────────────────────────────────
 
