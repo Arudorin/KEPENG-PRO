@@ -78,6 +78,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.WarningAmber
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 @Composable
@@ -151,9 +152,18 @@ fun HomeScreen(
             .padding(top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
+        val timeGreeting = LocalTime.now().let { time ->
+            when {
+                time.hour in 5..10 -> "Selamat pagi"
+                time.hour in 11..14 -> "Selamat siang"
+                time.hour in 15..18 -> "Selamat sore"
+                else -> "Selamat malam"
+            }
+        }
+
         ScreenHeader(
             title = "Beranda",
-            eyebrow = "Selamat pagi",
+            eyebrow = timeGreeting,
             actions = {
                 GlassIconButton(
                     icon = if (isBalanceHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,

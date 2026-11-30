@@ -195,7 +195,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Launch Google Sign-In directly (for re-auth from Settings). */
+    fun launchGoogleSignIn() {
+        // Signal the Activity to launch Google Sign-In intent directly
+        _launchSignIn.value = UUID.randomUUID().toString()
+    }
+
+    private val _launchSignIn = MutableStateFlow<String?>(null)
+    val launchSignIn: StateFlow<String?> = _launchSignIn.asStateFlow()
+
+    /** Called by Activity after launching sign-in intent. */
+    fun onSignInLaunched() {
+        _launchSignIn.value = null
+    }
+
     init {
+        FirebaseAuth.getInstance().currentUser?.let { user ->
+            syncManager.restoreSignedIn(user.email)
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val categoryCount = database.categoryDao().getCategoryCount()
             if (categoryCount == 0) {
