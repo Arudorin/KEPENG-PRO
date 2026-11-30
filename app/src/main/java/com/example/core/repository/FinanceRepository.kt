@@ -17,13 +17,18 @@ import com.example.core.database.DefaultCategories
 import com.example.core.database.TransactionDao
 import com.example.core.database.TransactionEntity
 import com.example.core.database.TransactionType
+import com.example.core.export.BackupData
+import com.example.core.export.EntityImportReport
+import com.example.core.export.ImportFailure
+import com.example.core.export.ImportReport
+import com.example.core.export.SampleData
+import com.example.core.export.SampleDataDeletionReport
 import com.example.core.time.DateUtils
 import com.example.core.time.FinancialPeriod
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
-import org.json.JSONArray
-import org.json.JSONObject
 import java.time.LocalDate
 import java.util.UUID
 
@@ -64,6 +69,16 @@ class FinanceRepository(private val database: AppDatabase) {
 
     fun getAllTransactions(): Flow<List<TransactionEntity>> =
         transactionDao.getAllTransactionsFlow()
+
+    suspend fun getAllTransactionsList(): List<TransactionEntity> = transactionDao.getAllTransactions()
+
+    suspend fun getAllAccountsList(): List<Account> = accountDao.getAllAccounts()
+
+    suspend fun getAllCategoriesList(): List<Category> = categoryDao.getAllCategories()
+
+    suspend fun getAllBudgetsList(): List<Budget> = budgetDao.getAllBudgets()
+
+    suspend fun getAllDebtsList(): List<DebtEntity> = debtDao.getAllDebts()
 
     fun getPeriodSummary(period: FinancialPeriod): Flow<PeriodSummary> {
         val startEpoch = DateUtils.toEpochDay(period.startDate)
@@ -128,41 +143,15 @@ class FinanceRepository(private val database: AppDatabase) {
      * Dipakai saat pembayaran dicatat maupun saat transaksi pembayaran dipulihkan (undo).
      */
     private suspend fun applyDebtPayment(debtId: String, amount: Long) {
-        val debt = debtDao.getDebtById(debtId) ?: return
-        val newPaid = (debt.paidAmount + amount).coerceAtMost(debt.totalAmount)
-        debtDao.updateDebt(
-            debt.copy(
-                paidAmount = newPaid,
-                isSettled = newPaid >= debt.totalAmount,
-                paidTenorMonths = paidTenorFor(debt, newPaid)
-            )
-        )
+        debtDao.applyDebtPayment(debtId, amount)
     }
 
     /**
      * Batalkan progres pembayaran ketika transaksi pembayaran dihapus.
      */
     private suspend fun revertDebtPayment(debtId: String, amount: Long) {
-        val debt = debtDao.getDebtById(debtId) ?: return
-        val newPaid = (debt.paidAmount - amount).coerceAtLeast(0L)
-        debtDao.updateDebt(
-            debt.copy(
-                paidAmount = newPaid,
-                isSettled = newPaid >= debt.totalAmount,
-                paidTenorMonths = paidTenorFor(debt, newPaid)
-            )
-        )
+        debtDao.revertDebtPayment(debtId, amount)
     }
-
-    private fun paidTenorFor(debt: DebtEntity, paid: Long): Int =
-        if (debt.monthlyPayment > 0) {
-            (paid / debt.monthlyPayment).toInt().coerceAtMost(debt.totalTenorMonths)
-        } else {
-            // Tanpa nominal angsuran tetap: tenor dihitung dari proporsi terbayar
-            if (debt.totalAmount <= 0) 0
-            else ((paid.toDouble() / debt.totalAmount) * debt.totalTenorMonths).toInt()
-                .coerceIn(0, debt.totalTenorMonths)
-        }
 
     suspend fun getTransactionById(id: String): TransactionEntity? =
         transactionDao.getTransactionById(id)
@@ -306,11 +295,170 @@ class FinanceRepository(private val database: AppDatabase) {
         }
     }
 
-    suspend fun exportJson(): String {
-        val root = JSONObject()
-        root.put("app", "KEPENG PRO")
-        root.put("version", 2)
-        root.put("exportedAt", System.currentTimeMillis())
-        return root.toString()
+    /**
+     * Impor cadangan secara atomik: seluruh entitas valid ditulis dalam SATU transaksi Room.
+     * Bila ada kegagalan database, seluruh penulisan dibatalkan dan exception dilempar
+     * ke pemanggil. Entitas yang gagal validasi sudah disaring oleh [BackupCodec] dan
+     * dilaporkan per entitas pada [ImportReport].
+     */
+    suspend fun importBackup(data: BackupData): ImportReport = database.withTransaction {
+        val startedAt = System.currentTimeMillis()
+
+        // Urutan: induk (akun/kategori/hutang) lebih dulu, lalu transaksi & anggaran.
+        val accountReport = importAccounts(data.accounts, data.parseFailures["accounts"])
+        val categoryReport = importCategories(data.categories, data.parseFailures["categories"])
+        val debtReport = importDebts(data.debts, data.parseFailures["debts"])
+        val transactionReport = importTransactions(data.transactions, data.parseFailures["transactions"])
+        val budgetReport = importBudgets(data.budgets, data.parseFailures["budgets"])
+
+        ImportReport(
+            schemaVersion = data.schemaVersion,
+            exportedAt = data.exportedAt,
+            accounts = accountReport,
+            categories = categoryReport,
+            transactions = transactionReport,
+            budgets = budgetReport,
+            debts = debtReport,
+            settingsRestored = false,
+            warnings = data.warnings,
+            durationMs = System.currentTimeMillis() - startedAt
+        )
     }
+
+    private suspend fun importAccounts(items: List<Account>, parseFailures: List<ImportFailure>?): EntityImportReport {
+        var inserted = 0
+        var updated = 0
+        items.forEach { account ->
+            if (accountDao.getAccountById(account.id) != null) updated++ else inserted++
+            accountDao.insertAccount(account)
+        }
+        return EntityImportReport(
+            total = items.size + (parseFailures?.size ?: 0),
+            inserted = inserted,
+            updated = updated,
+            failed = parseFailures?.size ?: 0,
+            failures = parseFailures.orEmpty()
+        )
+    }
+
+    private suspend fun importCategories(items: List<Category>, parseFailures: List<ImportFailure>?): EntityImportReport {
+        var inserted = 0
+        var updated = 0
+        items.forEach { category ->
+            if (categoryDao.getCategoryById(category.id) != null) updated++ else inserted++
+            categoryDao.insertCategory(category)
+        }
+        return EntityImportReport(
+            total = items.size + (parseFailures?.size ?: 0),
+            inserted = inserted,
+            updated = updated,
+            failed = parseFailures?.size ?: 0,
+            failures = parseFailures.orEmpty()
+        )
+    }
+
+    private suspend fun importTransactions(items: List<TransactionEntity>, parseFailures: List<ImportFailure>?): EntityImportReport {
+        var inserted = 0
+        var updated = 0
+        items.forEach { transaction ->
+            if (transactionDao.getTransactionById(transaction.id) != null) updated++ else inserted++
+            // Insert langsung ke DAO: progres hutang TIDAK dihitung ulang karena
+            // paidAmount sudah tersimpan di entitas hutang pada cadangan yang sama.
+            transactionDao.insertTransaction(transaction)
+        }
+        return EntityImportReport(
+            total = items.size + (parseFailures?.size ?: 0),
+            inserted = inserted,
+            updated = updated,
+            failed = parseFailures?.size ?: 0,
+            failures = parseFailures.orEmpty()
+        )
+    }
+
+    private suspend fun importBudgets(items: List<Budget>, parseFailures: List<ImportFailure>?): EntityImportReport {
+        var inserted = 0
+        var updated = 0
+        items.forEach { budget ->
+            val existingForPeriod = budgetDao.getBudgetsListForPeriod(budget.periodKey)
+            val idMatch = existingForPeriod.any { it.id == budget.id }
+            val slotMatch = existingForPeriod.any {
+                if (budget.categoryId == null) it.categoryId == null else it.categoryId == budget.categoryId
+            }
+            if (idMatch || slotMatch) updated++ else inserted++
+
+            // Anggaran total (categoryId null) tidak dilindungi unique index karena NULL
+            // dianggap berbeda oleh SQLite; hapus duplikat periode yang sama lebih dulu.
+            if (budget.categoryId == null) {
+                existingForPeriod
+                    .filter { it.categoryId == null && it.id != budget.id }
+                    .forEach { budgetDao.deleteBudgetById(it.id) }
+            }
+            budgetDao.upsertBudget(budget)
+        }
+        return EntityImportReport(
+            total = items.size + (parseFailures?.size ?: 0),
+            inserted = inserted,
+            updated = updated,
+            failed = parseFailures?.size ?: 0,
+            failures = parseFailures.orEmpty()
+        )
+    }
+
+    private suspend fun importDebts(items: List<DebtEntity>, parseFailures: List<ImportFailure>?): EntityImportReport {
+        var inserted = 0
+        var updated = 0
+        items.forEach { debt ->
+            if (debtDao.getDebtById(debt.id) != null) updated++ else inserted++
+            debtDao.insertDebt(debt)
+        }
+        return EntityImportReport(
+            total = items.size + (parseFailures?.size ?: 0),
+            inserted = inserted,
+            updated = updated,
+            failed = parseFailures?.size ?: 0,
+            failures = parseFailures.orEmpty()
+        )
+    }
+
+    /**
+     * Hapus hanya data contoh/simulasi. Akun pengguna tidak pernah disentuh.
+     * Data lama dikenali dari catatan transaksi & judul hutang yang persis sama
+     * dengan data seed, sedangkan data baru memakai ID berprefiks [SampleData].
+     */
+    suspend fun deleteSampleData(): SampleDataDeletionReport = database.withTransaction {
+        // Hutang contoh: cocokkan ID seed baru ATAU tanda tangan lengkap data seed lama.
+        val sampleDebts = debtDao.getAllDebts().filter { debt ->
+            debt.id.startsWith(SampleData.ID_PREFIX) ||
+                Triple(debt.title, debt.type, debt.totalAmount) in SampleData.LEGACY_DEBT_SIGNATURES
+        }
+        val sampleDebtIds = sampleDebts.map { it.id }
+
+        // Transaksi contoh: ID seed baru ATAU tanda tangan (catatan + nominal + kategori).
+        val sampleTransactionIds = transactionDao.getAllTransactions().filter { tx ->
+            tx.id in SampleData.TRANSACTION_IDS ||
+                Triple(tx.note ?: "", tx.amount, tx.categoryId) in SampleData.LEGACY_TRANSACTION_SIGNATURES ||
+                (tx.debtId != null && tx.debtId in sampleDebtIds)
+        }.map { it.id }
+
+        val deletedTx = if (sampleTransactionIds.isEmpty()) 0 else transactionDao.deleteByIds(sampleTransactionIds)
+        val deletedDebts = if (sampleDebtIds.isEmpty()) 0 else debtDao.deleteByIds(sampleDebtIds)
+        val deletedBudgets = budgetDao.deleteByPrefix(SampleData.BUDGET_ID_PREFIX)
+
+        SampleDataDeletionReport(
+            transactionsDeleted = deletedTx,
+            debtsDeleted = deletedDebts,
+            budgetsDeleted = deletedBudgets,
+            accountsKept = accountDao.getAccountCount()
+        )
+    }
+
+    private fun paidTenorFor(debt: DebtEntity, paid: Long): Int =
+        if (debt.monthlyPayment > 0) {
+            (paid / debt.monthlyPayment).toInt().coerceAtMost(debt.totalTenorMonths)
+        } else {
+            // Tanpa nominal angsuran tetap: tenor dihitung dari proporsi terbayar
+            if (debt.totalAmount <= 0) 0
+            else ((paid.toDouble() / debt.totalAmount) * debt.totalTenorMonths).toInt()
+                .coerceIn(0, debt.totalTenorMonths)
+        }
 }

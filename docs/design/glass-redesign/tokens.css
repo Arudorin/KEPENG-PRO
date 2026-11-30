@@ -1,0 +1,220 @@
+/* KEPENG PRO — Aurora Glass design tokens
+   Source of truth for the mockups. Mirrors Color.kt / Shape.kt / Type.kt. */
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("./plus_jakarta_sans.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("./inter.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  /* ── Background ─────────────────────────────── */
+  --bg-start: #0B0E18;
+  --bg-mid:   #0E1119;
+  --bg-end:   #11131D;
+
+  /* ── Glass surfaces ─────────────────────────── */
+  --glass-1: rgba(25, 27, 38, 0.65);   /* resting card */
+  --glass-2: rgba(35, 38, 54, 0.55);   /* raised card  */
+  --glass-3: rgba(45, 49, 70, 0.45);   /* overlay/sheet */
+  --glass-nav: rgba(17, 19, 29, 0.82); /* bottom nav    */
+
+  /* ── Accents ────────────────────────────────── */
+  --indigo:  #6366F1;
+  --indigo-hi: #818CF8;
+  --indigo-lo: #4F46E5;
+  --cyan:    #06B6D4;
+  --cyan-hi: #38BDF8;
+  --magenta: #D946EF;
+  --teal:    #14B8A6;
+
+  /* ── Text ───────────────────────────────────── */
+  --text-1: #F8FAFC;
+  --text-2: #94A3B8;
+  --text-3: #64748B;
+
+  /* ── Strokes ────────────────────────────────── */
+  --stroke:        rgba(255, 255, 255, 0.08);
+  --stroke-spec:   rgba(255, 255, 255, 0.15); /* specular top edge */
+  --stroke-accent: rgba(99, 102, 241, 0.20);
+
+  /* ── Status ─────────────────────────────────── */
+  --success: #22C55E;
+  --warning: #F59E0B;
+  --danger:  #EF4444;
+
+  /* ── Radii ──────────────────────────────────── */
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-pill: 9999px;
+
+  /* ── Elevation ──────────────────────────────── */
+  --shadow-card: 0 8px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255,255,255,0.07);
+  --shadow-raised: 0 16px 48px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255,255,255,0.10);
+  --glow-indigo: 0 0 48px rgba(99, 102, 241, 0.30);
+  --glow-cyan: 0 0 40px rgba(6, 182, 212, 0.22);
+
+  /* ── Type ───────────────────────────────────── */
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-start);
+  color: var(--text-1);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* ── Ambient background: base gradient + mesh glow ── */
+.aurora-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(120% 80% at 50% -10%, rgba(99, 102, 241, 0.22) 0%, rgba(99, 102, 241, 0) 60%),
+    radial-gradient(70% 50% at 100% 8%, rgba(217, 70, 239, 0.14) 0%, rgba(217, 70, 239, 0) 65%),
+    radial-gradient(80% 60% at -10% 55%, rgba(6, 182, 212, 0.13) 0%, rgba(6, 182, 212, 0) 65%),
+    radial-gradient(90% 50% at 50% 110%, rgba(20, 184, 166, 0.10) 0%, rgba(20, 184, 166, 0) 60%),
+    linear-gradient(180deg, var(--bg-start) 0%, var(--bg-mid) 50%, var(--bg-end) 100%);
+}
+
+/* Grain keeps large gradients from banding on OLED. */
+.aurora-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ── Glass primitives ───────────────────────── */
+.glass {
+  position: relative;
+  border-radius: var(--r-md);
+  background: linear-gradient(160deg, var(--glass-1) 0%, var(--glass-2) 100%);
+  border: 1px solid var(--stroke);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  overflow: hidden;
+}
+
+/* Specular top edge: the 1px light catch that reads as glass. */
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg,
+    rgba(255,255,255,0) 0%,
+    rgba(255,255,255,0.18) 22%,
+    rgba(255,255,255,0.28) 50%,
+    rgba(255,255,255,0.18) 78%,
+    rgba(255,255,255,0) 100%);
+  pointer-events: none;
+}
+
+.glass--raised {
+  border-radius: var(--r-lg);
+  background: linear-gradient(155deg, var(--glass-2) 0%, var(--glass-3) 100%);
+  box-shadow: var(--shadow-raised);
+}
+
+.glass--hero {
+  border-radius: var(--r-lg);
+  border-color: var(--stroke-accent);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(99, 102, 241, 0.28) 0%, rgba(99, 102, 241, 0) 55%),
+    radial-gradient(100% 120% at 100% 100%, rgba(6, 182, 212, 0.20) 0%, rgba(6, 182, 212, 0) 60%),
+    linear-gradient(155deg, rgba(35, 38, 54, 0.72) 0%, rgba(25, 27, 38, 0.62) 100%);
+  box-shadow: var(--shadow-raised), var(--glow-indigo);
+}
+
+.glass--flat {
+  border-radius: var(--r-sm);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--stroke);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* ── Type helpers ───────────────────────────── */
+.t-display { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.t-num     { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
+.t-title   { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.01em; }
+.t-label   { font-family: var(--font-display); font-weight: 500; }
+.t-body    { font-family: var(--font-body); font-weight: 400; }
+.t-caps    { font-family: var(--font-display); font-weight: 600; font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; }
+
+.text-1 { color: var(--text-1); }
+.text-2 { color: var(--text-2); }
+.text-3 { color: var(--text-3); }
+
+/* ── Buttons ────────────────────────────────── */
+.btn-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 54px; padding: 0 22px;
+  border: 0; border-radius: var(--r-sm);
+  font-family: var(--font-display); font-weight: 700; font-size: 15px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--indigo-lo) 0%, var(--indigo) 45%, var(--cyan) 130%);
+  box-shadow: 0 8px 24px rgba(99, 102, 241, 0.35), inset 0 1px 0 rgba(255,255,255,0.22);
+  cursor: pointer;
+}
+.btn-ghost {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 46px; padding: 0 18px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--stroke);
+  background: rgba(255,255,255,0.04);
+  color: var(--text-1);
+  font-family: var(--font-display); font-weight: 600; font-size: 14px;
+  cursor: pointer;
+}
+
+/* ── Progress / meters ──────────────────────── */
+.meter {
+  height: 8px; border-radius: var(--r-pill);
+  background: rgba(255,255,255,0.07);
+  overflow: hidden;
+}
+.meter > i {
+  display: block; height: 100%; border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--indigo) 0%, var(--cyan) 100%);
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.6);
+}
+.meter.is-over > i { background: linear-gradient(90deg, #F59E0B, var(--danger)); }
+
+/* ── Chips ──────────────────────────────────── */
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: var(--r-pill);
+  font-family: var(--font-display); font-size: 12px; font-weight: 600;
+  border: 1px solid var(--stroke);
+  background: rgba(255,255,255,0.04);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.chip.is-active {
+  color: #fff;
+  border-color: rgba(99,102,241,0.45);
+  background: linear-gradient(135deg, rgba(99,102,241,0.30), rgba(6,182,212,0.16));
+  box-shadow: 0 0 20px rgba(99,102,241,0.22);
+}

@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>KEPENG PRO — Aurora Glass</title>
+<link rel="stylesheet" href="./tokens.css">
+<style>
+  body { padding: 48px 40px 80px; }
+  .wrap { position: relative; z-index: 1; max-width: 1640px; margin: 0 auto; }
+
+  .page-head { margin-bottom: 44px; }
+  .page-head h1 {
+    margin: 0 0 8px; font-family: var(--font-display); font-weight: 800;
+    font-size: 40px; letter-spacing: -0.03em;
+  }
+  .page-head p { margin: 0; color: var(--text-2); font-size: 15px; max-width: 720px; line-height: 1.6; }
+
+  .swatches { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+  .sw { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-3); font-family: var(--font-display); }
+  .sw i { width: 22px; height: 22px; border-radius: 7px; display: block; border: 1px solid var(--stroke); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(390px, 1fr)); gap: 56px 40px; }
+
+  .phone-block { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .phone-label { font-family: var(--font-display); font-size: 13px; font-weight: 600; color: var(--text-2); }
+  .phone-label b { color: var(--text-1); font-weight: 700; }
+
+  /* ── Device frame ─────────────────────────── */
+  .phone {
+    width: 380px; height: 800px; border-radius: 46px;
+    padding: 10px; position: relative;
+    background: linear-gradient(160deg, #23263a, #12141f);
+    box-shadow: 0 30px 70px rgba(0,0,0,0.65), inset 0 1px 0 rgba(255,255,255,0.10);
+    flex-shrink: 0;
+  }
+  .screen {
+    position: relative; width: 100%; height: 100%;
+    border-radius: 38px; overflow: hidden;
+    background: var(--bg-start);
+    display: flex; flex-direction: column;
+  }
+  .screen .aurora-bg { position: absolute; }
+
+  .statusbar {
+    position: relative; z-index: 2;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 24px 6px;
+    font-family: var(--font-display); font-size: 13px; font-weight: 600; color: var(--text-1);
+  }
+  .statusbar .icons { display: flex; gap: 5px; align-items: center; opacity: 0.9; }
+
+  .content {
+    position: relative; z-index: 2; flex: 1;
+    overflow: hidden; padding: 8px 18px 0;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  /* Screens with a FAB reserve room so the button never sits on content. */
+  .content.has-fab { padding-bottom: 78px; }
+
+  .bottomnav {
+    position: relative; z-index: 3;
+    margin: 0 12px 12px; border-radius: 22px;
+    background: var(--glass-nav);
+    border: 1px solid var(--stroke);
+    box-shadow: 0 -6px 30px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    display: flex; padding: 8px 4px 6px;
+  }
+  .navitem {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+    color: var(--text-3); font-family: var(--font-display); font-size: 10px; font-weight: 600;
+    padding: 5px 0; position: relative;
+  }
+  .navitem svg { width: 21px; height: 21px; }
+  .navitem.is-on { color: var(--indigo-hi); }
+  .navitem.is-on::before {
+    content: ""; position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
+    width: 26px; height: 3px; border-radius: 0 0 4px 4px;
+    background: linear-gradient(90deg, var(--indigo), var(--cyan));
+    box-shadow: 0 0 14px rgba(99,102,241,0.85);
+  }
+  .navitem.is-on svg { filter: drop-shadow(0 0 7px rgba(129,140,248,0.55)); }
+
+  .iconbtn {
+    width: 38px; height: 38px; border-radius: 12px;
+    display: grid; place-items: center;
+    border: 1px solid var(--stroke); background: rgba(255,255,255,0.045);
+    color: var(--text-2);
+  }
+  .iconbtn svg { width: 19px; height: 19px; }
+
+  .row { display: flex; align-items: center; }
+  .between { justify-content: space-between; }
+  .gap6 { gap: 6px; } .gap8 { gap: 8px; } .gap10 { gap: 10px; } .gap12 { gap: 12px; }
+  .col { display: flex; flex-direction: column; }
+
+  .avatar {
+    width: 42px; height: 42px; border-radius: 13px; flex-shrink: 0;
+    display: grid; place-items: center;
+    border: 1px solid var(--stroke);
+    background: rgba(255,255,255,0.045);
+  }
+  .avatar svg { width: 20px; height: 20px; }
+
+  .txn { display: flex; align-items: center; gap: 11px; padding: 9px 0; }
+  .txn + .txn { border-top: 1px solid rgba(255,255,255,0.05); }
+
+  .fab {
+    position: absolute; right: 22px; bottom: 92px; z-index: 4;
+    width: 58px; height: 58px; border-radius: 19px;
+    display: grid; place-items: center; color: #fff;
+    background: linear-gradient(135deg, var(--indigo-lo), var(--indigo) 50%, var(--cyan) 140%);
+    box-shadow: 0 12px 30px rgba(79,70,229,0.55), inset 0 1px 0 rgba(255,255,255,0.28);
+  }
+  .fab svg { width: 26px; height: 26px; }
+
+  .divider { height: 1px; background: rgba(255,255,255,0.06); }
+  .mono { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="aurora-bg"></div>
+
+<svg style="display:none">
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="14" rx="3"/><path d="M2 10h20"/><circle cx="17" cy="15" r="1.4"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M6 21V11M11 21V5M16 21v-7M21 21v-4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12S5 5.5 12 5.5 22.5 12 22.5 12 19 18.5 12 18.5 1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3.05V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09A1.7 1.7 0 0 0 21 10h.09a2 2 0 1 1 0 4H21a1.7 1.7 0 0 0-1.6 1z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></symbol>
+  <symbol id="i-food" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3v8a3 3 0 0 0 6 0V3M8 11v10M16 3c-1.5 1.5-2 3.5-2 6 0 2 .5 3 2 3.5V21"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14M6.5 17V9.5L9 5h6l2.5 4.5V17"/><circle cx="8" cy="18.5" r="1.6"/><circle cx="16" cy="18.5" r="1.6"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18M6 12h12M10 19h4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4 10-10"/></symbol>
+  <symbol id="i-pie" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9h-9z"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-google" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.6 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h6c-.3 1.4-1.1 2.6-2.3 3.4v2.8h3.7c2.1-2 3.2-4.9 3.2-8.2z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.4-2.7l-3.7-2.8c-1 .7-2.3 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2v2.9C3.9 20.5 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7H2a11 11 0 0 0 0 10z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3 .6 4.2 1.7l3.2-3.2C17.5 2 15 1 12 1 7.7 1 3.9 3.5 2 7l3.8 2.9c.9-2.6 3.3-4.5 6.2-4.5z"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H7a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 11.5a3.8 3.8 0 0 1-.5 7.5z"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.3 6.4L3 16M3 12a9 9 0 0 1 15.3-6.4L21 8"/><path d="M21 4v4h-4M3 20v-4h4"/></symbol>
+  <symbol id="i-device" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="14" height="11" rx="2"/><rect x="17" y="9" width="5" height="11" rx="1.5"/><path d="M6 19h6"/></symbol>
+</svg>
+
+<div class="wrap">
+  <div class="page-head">
+    <div class="t-caps" style="color:var(--indigo-hi);margin-bottom:10px">Aurora Glass · v2.1</div>
+    <h1>KEPENG PRO — Redesign UI/UX</h1>
+    <p>Sembilan layar, satu sistem. Latar navy dalam dengan mesh glow indigo–magenta–cyan, kartu kaca translusen dengan garis specular 1px di tepi atas, dan angka tabular Plus Jakarta Sans. Semua warna di bawah dipetakan langsung ke <code>Color.kt</code>.</p>
+    <div class="swatches">
+      <span class="sw"><i style="background:#0B0E18"></i>#0B0E18</span>
+      <span class="sw"><i style="background:#11131D"></i>#11131D</span>
+      <span class="sw"><i style="background:#6366F1"></i>#6366F1</span>
+      <span class="sw"><i style="background:#06B6D4"></i>#06B6D4</span>
+      <span class="sw"><i style="background:#38BDF8"></i>#38BDF8</span>
+      <span class="sw"><i style="background:#D946EF"></i>#D946EF</span>
+      <span class="sw"><i style="background:#F8FAFC"></i>#F8FAFC</span>
+      <span class="sw"><i style="background:#94A3B8"></i>#94A3B8</span>
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <!-- ═══════════════ 1. SPLASH ═══════════════ -->
+    <div class="phone-block">
+      <div class="phone"><div class="screen">
+        <div class="aurora-bg"></div>
+        <div class="statusbar"><span>10:04</span><span class="icons">▾ ▮</span></div>
+        <div style="position:relative;z-index:2;flex:1;display:grid;place-items:center">
+          <div style="display:flex;flex-direction:column;align-items:center;gap:26px">
+            <svg width="132" height="132" viewBox="0 0 132 132">
+              <defs>
+                <linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="20" y1="16" x2="112" y2="116">
+                  <stop offset="0%" stop-color="#A5B4FC"/><stop offset="48%" stop-color="#6366F1"/><stop offset="100%" stop-color="#06B6D4"/>
+                </linearGradient>
+                <radialGradient id="glow"><stop offset="0%" stop-color="#6366F1" stop-opacity=".40"/><stop offset="100%" stop-color="#6366F1" stop-opacity="0"/></radialGradient>
+              </defs>
+              <circle cx="66" cy="66" r="64" fill="url(#glow)"/>
+              <rect x="12" y="12" width="108" height="108" rx="32" fill="#141725" stroke="rgba(165,180,252,.28)" stroke-width="1.2"/>
+              <rect x="12.6" y="12.6" width="106.8" height="106.8" rx="31.4" fill="none" stroke="url(#lg)" stroke-width="1.2" opacity=".55"/>
+              <!-- K: stem + two arms meeting at one joint -->
+              <g stroke="url(#lg)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                <path d="M46 38v56"/>
+                <path d="M46 66 76 40"/>
+                <path d="M46 66 78 92"/>
+              </g>
+              <circle cx="92" cy="44" r="6" fill="#38BDF8"/>
+              <circle cx="92" cy="44" r="10" fill="#38BDF8" opacity=".18"/>
+            </svg>
+            <div style="text-align:center">
+              <div class="t-display" style="font-size:29px;letter-spacing:.14em;color:var(--text-1)">KEPENG PRO</div>
+              <div class="t-body" style="font-size:12px;color:var(--text-3);margin-top:8px;letter-spacing:.02em">Keuangan pribadi, offline-first</div>
+            </div>
+          </div>
+        </div>
+        <div style="position:relative;z-index:2;padding:0 0 30px;text-align:center">
+          <div class="meter" style="width:96px;margin:0 auto"><i style="width:62%"></i></div>
+        </div>
+      </div></div>
+      <div class="phone-label"><b>01</b> Splash / Launcher</div>
+    </div>
+
+    <!-- ═══════════════ 2. ONBOARDING ═══════════════ -->
+    <div class="phone-block">
+      <div class="phone"><div class="screen">
+        <div class="aurora-bg"></div>
+        <div class="statusbar"><span>10:04</span><span class="icons">▾ ▮</span></div>
+        <div class="content" style="gap:16px;overflow:hidden">
+          <div class="row between" style="margin-top:2px">
+            <span class="chip"><svg width="12" height="12" style="color:var(--success)"><use href="#i-shield"/></svg>TERSIMPAN LOKAL</span>
+            <span class="t-label" style="font-size:12px;color:var(--text-3)">1 / 3</span>
+          </div>
+
+          <div class="col" style="gap:8px;margin-top:6px">
+            <div class="t-display" style="font-size:27px">Mulai dari<br><span style="background:linear-gradient(100deg,#818CF8,#38BDF8);-webkit-background-clip:text;background-clip:text;color:transparent">angka yang benar.</span></div>
+            <div class="t-body" style="font-size:13px;color:var(--text-2);line-height:1.55">Atur periode gajian dan saldo awal. Semua data tetap di perangkat Anda.</div>
+          </div>
+
+          <div class="glass glass--raised" style="padding:18px;display:flex;flex-direction:column;gap:14px">
+            <div class="row between">
+              <div class="col" style="gap:3px">
+                <span class="t-title" style="font-size:14px">Tanggal mulai periode</span>
+                <span class="t-body" style="font-size:11.5px;color:var(--text-3)">Gajian tiap tanggal berapa?</span>
+              </div>
+              <span class="chip is-active" style="padding:8px 14px;font-size:14px">1</span>
+            </div>
+            <div class="divider"></div>
+            <div class="col" style="gap:7px">
+              <span class="t-label" style="font-size:11.5px;color:var(--text-2)">Nama akun pertama</span>
+              <div class="glass--flat" style="padding:13px 14px;border-radius:12px;border-color:var(--stroke-accent);box-shadow:0 0 0 3px rgba(99,102,241,.12)">
+                <span class="t-title" style="font-size:14px">Dompet Tunai</span>
+              </div>
+            </div>
+            <div class="col" style="gap:7px">
+              <span class="t-label" style="font-size:11.5px;color:var(--text-2)">Saldo awal</span>
+              <div class="glass--flat" style="padding:13px 14px;border-radius:12px">
+                <span class="t-num" style="font-size:19px">Rp 500.000</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="glass--flat" style="padding:12px 14px;display:flex;gap:10px;align-items:flex-start;border-radius:14px;background:rgba(6,182,212,.07);border-color:rgba(6,182,212,.22)">
+            <svg width="16" height="16" style="color:var(--cyan-hi);flex-shrink:0;margin-top:1px"><use href="#i-lock"/></svg>
+            <span class="t-body" style="font-size:11.5px;color:var(--text-2);line-height:1.5">Tidak ada akun, tidak ada server. Aplikasi ini bekerja penuh tanpa internet.</span>
+          </div>
+
+          <div style="margin-top:auto;padding-bottom:14px">
+            <button class="btn-primary" style="width:100%">Lanjut <svg width="17" height="17"><use href="#i-arrow"/></svg></button>
+          </div>
+        </div>
+      </div></div>
+      <div class="phone-label"><b>02</b> Onboarding</div>
+    </div>
+
+    <!-- ═══════════════ 3. HOME ═══════════════ -->
+    <div class="phone-block">
+      <div class="phone"><div class="screen">
+        <div class="aurora-bg"></div>
+        <div class="statusbar"><span>10:04</span><span class="icons">▾ ▮</span></div>
+        <div class="content has-fab" style="gap:13px;overflow:hidden">
+          <div class="row between" style="margin-top:2px">
+            <div class="col" style="gap:2px">
+              <span class="t-body" style="font-size:11.5px;color:var(--text-3)">Selamat pagi, Aldrin</span>
+              <span class="t-title" style="font-size:17px">Beranda</span>
+            </div>
+            <div class="row gap8">
+              <span class="iconbtn"><svg><use href="#i-eye"/></svg></span>
+              <span class="iconbtn"><svg><use href="#i-settings"/></svg></span>
+            </div>
+          </div>
+
+          <!-- Hero balance card -->
+          <div class="glass glass--hero" style="padding:20px 18px 18px">
+            <div class="row between">
+              <span class="t-caps" style="color:var(--text-2)">Total Saldo</span>
+              <span class="chip" style="font-size:10px;padding:4px 9px;color:var(--cyan-hi);border-color:rgba(6,182,212,.28);background:rgba(6,182,212,.10)">AGUSTUS</span>
+            </div>
+            <div class="t-num" style="font-size:35px;margin-top:9px;background:linear-gradient(100deg,#FFFFFF 0%,#F1F5F9 55%,#C7D2FE 100%);-webkit-background-clip:text;background-clip:text;color:transparent">Rp 12.480.000</div>
+            <div class="row gap10" style="margin-top:15px">
+              <div class="col" style="gap:3px;flex:1">
+                <span class="t-body" style="font-size:10.5px;color:var(--text-3)">Masuk</span>
+                <span class="t-num" style="font-size:14px;color:var(--success)">+8.200.000</span>
+              </div>
+              <div style="width:1px;background:rgba(255,255,255,.08)"></div>
+              <div class="col" style="gap:3px;flex:1">
+                <span class="t-body" style="font-size:10.5px;color:var(--text-3)">Keluar</span>
+                <span class="t-num" style="font-size:14px;color:var(--danger)">−3.720.000</span>
+              </div>
+              <div style="width:1px;background:rgba(255,255,255,.08)"></div>
+              <div class="col" style="gap:3px;flex:1">
+                <span class="t-body" style="font-size:10.5px;color:var(--text-3)">Sisa hari</span>
+                <span class="t-num" style="font-size:14px">11</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Debt / receivable -->
+          <div class="row gap10">
+            <div class="glass" style="flex:1;padding:13px 13px;border-radius:16px">
+              <div class="row between">
+                <span class="t-body" style="font-size:10.5px;color:var(--text-3)">Hutang</span>
+                <svg width="14" height="14" style="color:var(--danger);opacity:.75"><use href="#i-card"/></svg>
+              </div>
+              <div class="t-num" style="font-size:15px;color:#FCA5A5;margin-top:5px">Rp 1.500.000</div>
+            </div>
+            <div class="glass" style="flex:1;padding:13px 13px;border-radius:16px">
+              <div class="row between">
+                <span class="t-body" style="font-size:10.5px;color:var(--text-3)">Piutang</span>
+                <svg width="14" height="14" style="color:var(--teal);opacity:.8"><use href="#i-arrow"/></svg>
+              </div>
+              <div class="t-num" style="font-size:15px;color:#5EEAD4;margin-top:5px">Rp 400.000</div>
+            </div>
+          </div>
+
+          <!-- Budget -->
+          <div class="glass" style="padding:15px 14px;border-radius:16px">
+            <div class="row between" style="margin-bottom:10px">
+              <div class="col" style="gap:2px">
+                <span class="t-body" style="font-size:10.5px;color:var(--text-3)">Anggaran bulan ini</span>
+                <span class="t-num" style="font-size:19px">Rp 3.720.000</span>
+              </div>
+              <div class="col" style="align-items:flex-end;gap:2px">
+                <span class="t-label" style="font-size:11px;color:var(--warning)">74% terpakai</span>
+                <span class="t-body" style="font-size:10px;color:var(--text-3)">dari Rp 5.000.000</span>
+              </div>
+            </div>
+            <div class="meter"><i style="width:74%"></i></div>
+          </div>
+
+          <!-- Recent -->
+          <div class="glass glass--raised" style="padding:15px 14px 6px;border-radius:18px;flex:1;overflow:hidden">
+            <div class="row between" style="margin-bottom:4px">
+              <span class="t-title" style="font-size:13.5px">Transaksi terbaru</span>
+              <span class="t-label" style="font-size:11px;color:var(--indigo-hi)">Lihat semua</span>
+            </div>
+            <div class="txn">
+              <div class="avatar" style="background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.20)"><svg style="color:#F87171"><use href="#i-food"/></svg></div>
+              <div class="col" style="flex:1;gap:1px"><span class="t-title" style="font-size:12.5px">Makan siang</span><span class="t-body" style="font-size:10px;color:var(--text-3)">Makanan · hari ini</span></div>
+              <span class="t-num" style="font-size:13px;color:#FCA5A5">−45.000</span>
+            </div>
+            <div class="txn">
+              <div class="avatar" style="background:rgba(6,182,212,.12);border-color:rgba(6,182,212,.20)"><svg style="color:var(--cyan-hi)"><use href="#i-up"/></svg></div>
+              <div class="col" style="flex:1;gap:1px"><span class="t-title" style="font-size:12.5px">Gaji Agustus</span><span class="t-body" style="font-size:10px;color:var(--text-3)">Pendapatan · kemarin</span></div>
+              <span class="t-num" style="font-size:13px;color:#5EEAD4">+8.200.000</span>
+            </div>
+          </div>
+        </div>
+        <div class="fab"><svg><use href="#i-plus"/></svg></div>
+        <div class="bottomnav">
+          <div class="navitem is-on"><svg><use href="#i-home"/></svg>Beranda</div>
+          <div class="navitem"><svg><use href="#i-receipt"/></svg>Transaksi</div>
+          <div class="navitem"><svg><use href="#i-wallet"/></svg>Anggaran</div>
+          <div class="navitem"><svg><use href="#i-chart"/></svg>Laporan</div>
+        </div>
+      </div></div>
+      <div class="phone-label"><b>03</b> Beranda</div>
+    </div>
+
+    <!-- ═══════════════ 4. TRANSACTION LIST ═══════════════ -->
+    <div class="phone-block">
+      <div class="phone"><div class="screen">
+        <div class="aurora-bg"></div>
+        <div class="statusbar"><span>10:04</span><span class="icons">▾ ▮</span></div>
+        <div class="content has-fab" style="gap:12px">
+          <div class="row between" style="margin-top:2px">
+            <div class="col" style="gap:2px">
+              <span class="t-body" style="font-size:11.5px;color:var(--text-3)">Agustus 2026</span>
+              <span class="t-title" style="font-size:17px">Transaksi</span>
+            </div>
+            <span class="iconbtn"><svg><use href="#i-filter"/></svg></span>
+          </div>
+
+          <div class="glass--flat" style="display:flex;align-items:center;gap:9px;padding:12px 14px;border-radius:14px">
+            <svg width="16" height="16" style="color:var(--text-3)"><use href="#i-search"/></svg>
+            <span class="t-body" style="font-size:13px;color:var(--text-3)">Cari transaksi atau kategori</span>
+          </div>
+
+          <div class="row gap6" style="overflow:hidden">
+            <span class="chip is-active">Semua</span>
+            <span class="chip">Masuk</span>
+            <span class="chip">Keluar</span>
+            <span class="chip">Transfer</span>
+          </div>
+
+          <div class="row between" style="padding:2px 2px 0">
+            <span class="t-caps" style="color:var(--text-3)">Hari ini</span>
+            <span class="t-num" style="font-size:12px;color:var(--text-2)">− Rp 285.000</span>
+          </div>
+
+          <div class="glass" style="padding:4px 14px;border-radius:16px">
+            <div class="txn">
+              <div class="avatar" style="background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.20)"><svg style="color:#F87171"><use href="#i-food"/></svg></div>
+              <div class="col" style="flex:1;gap:1px"><span class="t-title" style="font-size:13px">Makan siang</span><span class="t-body" style="font-size:10.5px;color:var(--text-3)">Makanan · Dompet Tunai</span></div>
+              <span class="t-num" style="font-size:13.5px;color:#FCA5A5">−45.000</span>
+            </div>
+            <div class="txn">
+              <div class="avatar" style="background:rgba(99,102,241,.12);border-color:rgba(99,102,241,.22)"><svg style="color:var(--indigo-hi)"><use href="#i-bag"/></svg></div>
+              <div class="col" style="flex:1;gap:1px"><span class="t-title" style="font-size:13px">Belanja bulanan</span><span class="t-body" style="font-size:10.5px;color:var(--text-3)">Belanja · BCA</span></div>
+              <span class="t-num" style="font-size:13.5px;color:#FCA5A5">−240.000</span>
+            </div>
+          </div>
+
+          <div class="row between" style="padding:2px 2px 0">
+            <span class="t-caps" style="color:var(--text-3)">Kemarin</span>
+            <span class="t-num" style="font-size:12px;color:var(--text-2)">+ Rp 8.200.000</span>
+          </div>
+
+          <div class="glass" style="padding:4px 14px;border-radius:16px">
+            <div class="txn">
+              <div class="avatar" style="background:rgba(6,182,212,.12);border-color:rgba(6,182,212,.20)"><svg style="color:var(--cyan-hi)"><use href="#i-up"/></svg></div>
+              <div class="col" style="flex:1;gap:1px"><span class="t-title" style="font-size:13px">Gaji Agustus</span><span class="t-body" style="font-size:10.5px;color:var(--text-3)">Pendapatan · BCA</span></div>
+              <span class="t-num" style="font-size:13.5px;color:#5EEAD4">+8.200.000</span>
+            </div>
+            <div class="txn">
+              <div class="avatar" style="background:rgba(99,102,241,.12);border-color:rgba(99,102,241,.22)"><svg style="color:var(--indigo-hi)"><use href="#i-car"/></svg></div>
+              <div class="col" style="flex:1;gap:1px"><span class="t-title" style="font-size:13px">Bensin</span><span class="t-body" style="font-size:10.5px;color:var(--text-3)">Transportasi · Dompet Tunai</span></div>
+              <span class="t-num" style="font-size:13.5px;color:#FCA5A5">−120.000</span>
+            </div>
+          </div>
+
+          <div class="row between" style="padding:2px 2px 0">
+            <span class="t-caps" style="color:var(--text-3)">29 Agustus</span>
+            <span class="t-num" style="font-size:12px;color:var(--text-2)">− Rp 350.000</span>
+          </div>
+
+          <div class="glass" style="padding:4px 14px;border-radius:16px">
+            <div class="txn">
+              <div class="avatar" style="background:rgba(20,184,166,.12);border-color:rgba(20,184,166,.22)"><svg style="color:var(--teal)"><use href="#i-bolt"/></svg></div>
+              <div class="col" style="flex:1;gap:1px"><span class="t-title" style="font-size:13px">Listrik & air</span><span class="t-body" style="font-size:10.5px;color:var(--text-3)">Tagihan · BCA</span></div>
+              <span class="t-num" style="font-size:13.5px;color:#FCA5A5">−350.000</span>
+            </div>
+          </div>
+        </div>
+        <div class="fab"><svg><use href="#i-plus"/></svg></div>
+        <div class="bottomnav">
+          <div class="navitem"><svg><use href="#i-home"/></svg>Beranda</div>
+          <div class="navitem is-on"><svg><use href="#i-receipt"/></svg>Transaksi</div>
+          <div class="navitem"><svg><use href="#i-wallet"/></svg>Anggaran</div>
+          <div class="navitem"><svg><use href="#i-chart"/></svg>Laporan</div>
+        </div>
+      </div></div>
+      <div class="phone-label"><b>04</b> Daftar Transaksi</div>
+    </div>
+
+    <!-- ═══════════════ 5. TRANSACTION FORM ═══════════════ -->
+    <div class="phone-block">
+      <div class="phone"><div class="screen">
+        <div class="aurora-bg"></div>
+        <div class="statusbar"><span>10:04</span><span class="icons">▾ ▮</span></div>
+        <div class="content" style="gap:14px">
+          <div class="row gap10" style="margin-top:2px">
+            <span class="iconbtn" style="width:36px;height:36px"><svg><use href="#i-back"/></svg></span>
+            <div class="col" style="gap:1px">
+              <span class="t-body" style="font-size:10.5px;color:var(--text-3)">Catat baru</span>
+              <span class="t-title" style="font-size:16px">Transaksi</span>
+            </div>
+          </div>
+
+          <!-- Segmented type -->
+          <div class="glass--flat" style="display:flex;padding:4px;border-radius:14px;gap:3px">
+            <div style="flex:1;text-align:center;padding:9px;border-radius:11px;background:linear-gradient(135deg,rgba(239,68,68,.22),rgba(239,68,68,.10));border:1px solid rgba(239,68,68,.28)">
+              <span class="t-label" style="font-size:12px;font-weight:700;color:#FCA5A5">Keluar</span>
+            </div>
+            <div style="flex:1;text-align:center;padding:9px"><span class="t-label" style="font-size:12px;color:var(--text-3)">Masuk</span></div>
+            <div style="flex:1;text-align:center;padding:9px"><span class="t-label" style="font-size:12px;color:var(--text-3)">Transfer</span></div>
+          </div>
+
+          <!-- Amount display -->
+          <div class="glass glass--hero" style="padding:18px;text-align:center">
+            <span class="t-caps" style="color:var(--text-2)">Jumlah</span>
+            <div class="t-num" style="font-size:38px;margin-top:6px;background:linear-gradient(100deg,#FFFFFF 0%,#E2E8F0 60%,#A5B4FC 100%);-webkit-background-clip:text;background-clip:text;color:transparent">Rp 45.000</div>
+          </div>
+
+          <div class="glass" style="padding:15px;border-radius:16px;display:flex;flex-direction:column;gap:13px">
+            <div class="row between">
+              <span class="t-body" style="font-size:12.5px;color:var(--text-3)">Kategori</span>
+              <span class="row gap8">
+                <span class="avatar" style="width:26px;height:26px;border-radius:8px;background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.20)"><svg width="13" height="13" style="color:#F87171"><use href="#i-food"/></svg></span>
+                <span class="t-title" style="font-size:13px">Makanan</span>
+                <svg width="14" height="14" style="color:var(--text-3)"><use href="#i-arrow"/></svg>
+              </span>
+            </div>
+            <div class="divider"></div>
+            <div class="row between">
+              <span class="t-body" style="font-size:12.5px;color:var(--text-3)">Akun</span>
+              <span class="row gap8">
+                <span class="t-title" style="font-size:13px">Dompet Tunai</span>
+                <svg width="14" height="14" style="color:var(--text-3)"><use href="#i-arrow"/></svg>
+              </span>
+            </div>
+            <div class="divider"></div>
+            <div class="row between">
+              <span class="t-body" style="font-size:12.5px;color:var(--text-3)">Tanggal</span>
+              <span class="row gap8">
+                <svg width="14" height="14" style="color:var(--indigo-hi)"><use href="#i-calendar"/></svg>
+                <span class="t-title" style="font-size:13px">30 Agu 2026</span>
+              </span>
+            </div>
+            <div class="divider"></div>
+            <div class="row between">
+              <span class="t-body" style="font-size:12.5px;color:var(--text-3)">Catatan</span>
+              <span class="t-body" style="font-size:12.5px;color:var(--text-3);font-style:italic">Opsional…</span>
+            </div>
+          </div>
+
+          <!-- Keypad -->
+          <div style="margin-top:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding-bottom:12px">
+            <div class="glass--flat" style="padding:12px;text-align:center"><span class="t-num" style="font-size:19px">1</span></div>
+            <div class="glass--flat" style="padding:12px;text-align:center"><span class="t-num" style="font-size:19px">2</span></div>
+            <div class="glass--flat" style="padding:12px;text-align:center"><span class="t-num" style="font-size:19px">3</span></div>
+            <div class="glass--flat" style="padding:12px;text-align:center"><span class="t-num" style="font-size:19px">4</span></div>
+            <div class="glass--flat" style="padding:12px;text-align:center"><span class="t-num" style="font-size:19px">5</span></div>
+            <div class="glass--flat" style="padding:12px;text-align:center"><span class="t-num" style="font-size:19px">6</span></div>
+            <div class="glass--flat" style="padding:12px;text-align:center"><span class="t-num" style="font-size:19px">7</span></div>
+            <div class="glass--flat" style="padding:12px;text-align:center"><span class="t-num" style="font-size:19px">8</span></div>
+            <div class="glass--flat" style="padding:12px;text-align:center"><span class="t-num" style="font-size:19px">9</span></div>
+            <div class="glass--flat" style="padding:12px;text-align:center"><span class="t-num" style="font-size:19px;color:var(--text-3)">,</span></div>
+            <div class="glass--flat" style="padding:12px;text-align:center"><span class="t-num" style="font-size:19px">0</span></div>
+            <div class="glass--flat" style="padding:12px;text-align:center"><span class="t-num" style="font-size:19px;color:var(--text-3)">⌫</span></div>
+            <button class="btn-primary" style="grid-column:1 / -1;margin-top:4px">Simpan transaksi</button>
+          </div>
+        </div>
+      </div></div>
+      <div class="phone-label"><b>05</b> Form Transaksi</div>
+    </div>
+
+    <!-- ═══════════════ 6. BUDGET & DEBT ═══════════════ -->
+    <div class="phone-block">
+      <div class="phone"><div class="screen">
+        <div class="aurora-bg"></div>
+        <div class="statusbar"><span>10:04</span><span class="icons">▾ ▮</span></div>
+        <div class="content" style="gap:12px">
+          <div class="row between" style="margin-top:2px">
+            <div class="col" style="gap:2px">
+              <span class="t-body" style="font-size:11.5px;color:var(--text-3)">Agustus 2026</span>
+              <span class="t-title" style="font-size:17px">Anggaran &amp; Kewajiban</span>
+            </div>
+            <span class="iconbtn"><svg><use href="#i-plus"/></svg></span>
+          </div>
+
+          <div class="glass--flat" style="display:flex;padding:4px;border-radius:14px;gap:3px">
+            <div style="flex:1;text-align:center;padding:9px;border-radius:11px;background:linear-gradient(135deg,rgba(99,102,241,.26),rgba(6,182,212,.14));border:1px solid rgba(99,102,241,.32)">
+              <span class="t-label" style="font-size:12px;font-weight:700;color:#fff">Anggaran</span>
+            </div>
+            <div style="flex:1;text-align:center;padding:9px"><span class="t-label" style="font-size:12px;color:var(--text-3)">Kewajiban</span></div>
+          </div>
+
+          <div class="glass glass--hero" style="padding:17px 16px">
+            <div class="row between">
+              <span class="t-caps" style="color:var(--text-2)">Total anggaran</span>
+              <span class="t-label" style="font-size:11px;color:var(--warning)">74%</span>
+            </div>
+            <div class="t-num" style="font-size:27px;margin-top:7px">Rp 5.000.000</div>
+            <div class="meter" style="margin-top:12px"><i style="width:74%"></i></div>
+            <div class="row between" style="margin-top:8px">
+              <span class="t-body" style="font-size:10.5px;color:var(--text-3)">Terpakai Rp 3.720.000</span>
+              <span class="t-body" style="font-size:10.5px;color:var(--text-3)">Sisa Rp 1.280.000</span>
+            </div>
+          </div>
+
+          <div class="row between" style="padding:0 2px">
+            <span class="t-caps" style="color:var(--text-3)">Per kategori</span>
+            <span class="t-label" style="font-size:11px;color:var(--indigo-hi)">Salin bulan lalu</span>
+          </div>
+
+          <div class="glass" style="padding:13px 14px;border-radius:16px;display:flex;flex-direction:column;gap:11px">
+            <div class="row between">
+              <span class="row gap8"><span class="avatar" style="width:26px;height:26px;border-radius:8px;background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.20)"><svg width="13" height="13" style="color:#F87171"><use href="#i-food"/></svg></span><span class="t-title" style="font-size:12.5px">Makanan</span></span>
+              <span class="t-num" style="font-size:12px;color:var(--text-2)">1.240.000 / 1.500.000</span>
+            </div>
+            <div class="meter" style="height:6px"><i style="width:82%"></i></div>
+          </div>
+
+          <div class="glass" style="padding:13px 14px;border-radius:16px;display:flex;flex-direction:column;gap:11px">
+            <div class="row between">
+              <span class="row gap8"><span class="avatar" style="width:26px;height:26px;border-radius:8px;background:rgba(99,102,241,.12);border-color:rgba(99,102,241,.22)"><svg width="13" height="13" style="color:var(--indigo-hi)"><use href="#i-car"/></svg></span><span class="t-title" style="font-size:12.5px">Transportasi</span></span>
+              <span class="t-num" style="font-size:12px;color:var(--text-2)">680.000 / 800.000</span>
+            </div>
+            <div class="meter" style="height:6px"><i style="width:85%"></i></div>
+          </div>
+
+          <div class="glass" style="padding:13px 14px;border-radius:16px;display:flex;flex-direction:column;gap:11px">
+            <div class="row between">
+              <span class="row gap8"><span class="avatar" style="width:26px;height:26px;border-radius:8px;background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.20)"><svg width="13" height="13" style="color:#F87171"><use href="#i-bag"/></svg></span><span class="t-title" style="font-size:12.5px">Belanja</span></span>
+              <span class="t-num" style="font-size:12px;color:#FCA5A5">1.800.000 / 1.500.000</span>
+            </div>
+            <div class="meter is-over" style="height:6px"><i style="width:100%"></i></div>
+          </div>
+
+          <div class="glass" style="padding:13px 14px;border-radius:16px;display:flex;flex-direction:column;gap:11px">
+            <div class="row between">
+              <span class="row gap8"><span class="avatar" style="width:26px;height:26px;border-radius:8px;background:rgba(20,184,166,.12);border-color:rgba(20,184,166,.22)"><svg width="13" height="13" style="color:var(--teal)"><use href="#i-bolt"/></svg></span><span class="t-title" style="font-size:12.5px">Tagihan</span></span>
+              <span class="t-num" style="font-size:12px;color:var(--text-2)">0 / 1.200.000</span>
+            </div>
+            <div class="meter" style="height:6px"><i style="width:2%"></i></div>
+          </div>
+        </div>
+        <div class="bottomnav">
+          <div class="navitem"><svg><use href="#i-home"/></svg>Beranda</div>
+          <div class="navitem"><svg><use href="#i-receipt"/></svg>Transaksi</div>
+          <div class="navitem is-on"><svg><use href="#i-wallet"/></svg>Anggaran</div>
+          <div class="navitem"><svg><use href="#i-chart"/></svg>Laporan</div>
+        </div>
+      </div></div>
+      <div class="phone-label"><b>06</b> Anggaran &amp; Kewajiban</div>
+    </div>
+
+    <!-- ═══════════════ 7. REPORT ═══════════════ -->
+    <div class="phone-block">
+      <div class="phone"><div class="screen">
+        <div class="aurora-bg"></div>
+        <div class="statusbar"><span>10:04</span><span class="icons">▾ ▮</span></div>
+        <div class="content" style="gap:13px">
+          <div class="row between" style="margin-top:2px">
+            <div class="col" style="gap:2px">
+              <span class="t-body" style="font-size:11.5px;color:var(--text-3)">Laporan</span>
+              <span class="t-title" style="font-size:17px">Agustus 2026</span>
+            </div>
+            <span class="iconbtn"><svg><use href="#i-file"/></svg></span>
+          </div>
+
+          <!-- Month selector -->
+          <div class="row between glass--flat" style="padding:9px 12px;border-radius:14px">
+            <svg width="16" height="16" style="color:var(--text-2)"><use href="#i-back"/></svg>
+            <span class="t-title" style="font-size:12.5px">1 – 31 Agustus</span>
+            <svg width="16" height="16" style="color:var(--text-2);transform:rotate(180deg)"><use href="#i-back"/></svg>
+          </div>
+
+          <!-- Net worth hero -->
+          <div class="glass glass--hero" style="padding:18px 16px">
+            <span class="t-caps" style="color:var(--text-2)">Kekayaan bersih</span>
+            <div class="t-num" style="font-size:31px;margin-top:6px">Rp 11.380.000</div>
+            <div class="row gap6" style="margin-top:9px">
+              <span class="chip" style="font-size:10px;padding:3px 8px;color:#5EEAD4;border-color:rgba(34,197,94,.28);background:rgba(34,197,94,.10)">↑ 4,2% vs Juli</span>
+            </div>
+          </div>
+
+          <!-- Donut + legend -->
+          <div class="glass" style="padding:16px;border-radius:18px">
+            <div class="row gap12">
+              <svg width="104" height="104" viewBox="0 0 42 42" style="flex-shrink:0">
+                <circle cx="21" cy="21" r="15.9" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="5"/>
+                <circle cx="21" cy="21" r="15.9" fill="none" stroke="#EF4444" stroke-width="5" stroke-dasharray="33 67" stroke-dashoffset="0" transform="rotate(-90 21 21)" stroke-linecap="round"/>
+                <circle cx="21" cy="21" r="15.9" fill="none" stroke="#6366F1" stroke-width="5" stroke-dasharray="48 52" stroke-dashoffset="-33" transform="rotate(-90 21 21)" stroke-linecap="round"/>
+                <circle cx="21" cy="21" r="15.9" fill="none" stroke="#06B6D4" stroke-width="5" stroke-dasharray="18 82" stroke-dashoffset="-81" transform="rotate(-90 21 21)" stroke-linecap="round"/>
+                <circle cx="21" cy="21" r="15.9" fill="none" stroke="#14B8A6" stroke-width="5" stroke-dasharray="1 99" stroke-dashoffset="-99" transform="rotate(-90 21 21)" stroke-linecap="round"/>
+                <text x="21" y="20" text-anchor="middle" font-family="Plus Jakarta Sans" font-size="5.2" font-weight="800" fill="#F8FAFC">3,72jt</text>
+                <text x="21" y="25" text-anchor="middle" font-family="Inter" font-size="2.6" fill="#64748B">TOTAL KELUAR</text>
+              </svg>
+              <div class="col" style="flex:1;gap:7px">
+                <div class="row between"><span class="row gap6"><i style="width:8px;height:8px;border-radius:3px;background:#EF4444;display:block"></i><span class="t-body" style="font-size:11px">Makanan</span></span><span class="t-num" style="font-size:11px">1,24jt</span></div>
+                <div class="row between"><span class="row gap6"><i style="width:8px;height:8px;border-radius:3px;background:#6366F1;display:block"></i><span class="t-body" style="font-size:11px">Belanja</span></span><span class="t-num" style="font-size:11px">1,8jt</span></div>
+                <div class="row between"><span class="row gap6"><i style="width:8px;height:8px;border-radius:3px;background:#06B6D4;display:block"></i><span class="t-body" style="font-size:11px">Transport</span></span><span class="t-num" style="font-size:11px">680rb</span></div>
+                <div class="row between"><span class="row gap6"><i style="width:8px;height:8px;border-radius:3px;background:#14B8A6;display:block"></i><span class="t-body" style="font-size:11px">Tagihan</span></span><span class="t-num" style="font-size:11px">—</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Trend bars -->
+          <div class="glass" style="padding:15px 14px;border-radius:18px">
+            <div class="row between" style="margin-bottom:12px">
+              <span class="t-title" style="font-size:12.5px">Arus kas</span>
+              <span class="t-body" style="font-size:10.5px;color:var(--text-3)">6 bulan</span>
+            </div>
+            <div class="row" style="align-items:flex-end;gap:8px;height:74px">
+              <div class="col" style="flex:1;align-items:center;gap:4px"><div style="width:100%;height:30px;border-radius:5px;background:rgba(239,68,68,.35)"></div><div style="width:100%;height:42px;border-radius:5px;background:linear-gradient(180deg,#06B6D4,#0891B2)"></div><span style="font-size:8.5px;color:var(--text-3)">Mar</span></div>
+              <div class="col" style="flex:1;align-items:center;gap:4px"><div style="width:100%;height:36px;border-radius:5px;background:rgba(239,68,68,.35)"></div><div style="width:100%;height:50px;border-radius:5px;background:linear-gradient(180deg,#06B6D4,#0891B2)"></div><span style="font-size:8.5px;color:var(--text-3)">Apr</span></div>
+              <div class="col" style="flex:1;align-items:center;gap:4px"><div style="width:100%;height:26px;border-radius:5px;background:rgba(239,68,68,.35)"></div><div style="width:100%;height:44px;border-radius:5px;background:linear-gradient(180deg,#06B6D4,#0891B2)"></div><span style="font-size:8.5px;color:var(--text-3)">Mei</span></div>
+              <div class="col" style="flex:1;align-items:center;gap:4px"><div style="width:100%;height:40px;border-radius:5px;background:rgba(239,68,68,.35)"></div><div style="width:100%;height:58px;border-radius:5px;background:linear-gradient(180deg,#06B6D4,#0891B2)"></div><span style="font-size:8.5px;color:var(--text-3)">Jun</span></div>
+              <div class="col" style="flex:1;align-items:center;gap:4px"><div style="width:100%;height:34px;border-radius:5px;background:rgba(239,68,68,.35)"></div><div style="width:100%;height:48px;border-radius:5px;background:linear-gradient(180deg,#06B6D4,#0891B2)"></div><span style="font-size:8.5px;color:var(--text-3)">Jul</span></div>
+              <div class="col" style="flex:1;align-items:center;gap:4px"><div style="width:100%;height:44px;border-radius:5px;background:linear-gradient(180deg,#EF4444,#B91C1C);box-shadow:0 0 16px rgba(239,68,68,.4)"></div><div style="width:100%;height:62px;border-radius:5px;background:linear-gradient(180deg,#38BDF8,#06B6D4);box-shadow:0 0 18px rgba(6,182,212,.45)"></div><span style="font-size:8.5px;color:var(--text-1);font-weight:600">Agu</span></div>
+            </div>
+          </div>
+
+          <div class="row gap10">
+            <div class="glass" style="flex:1;padding:12px;border-radius:16px">
+              <span class="t-body" style="font-size:10px;color:var(--text-3)">Rata-rata/hari</span>
+              <div class="t-num" style="font-size:15px;margin-top:3px">Rp 120.000</div>
+            </div>
+            <div class="glass" style="flex:1;padding:12px;border-radius:16px">
+              <span class="t-body" style="font-size:10px;color:var(--text-3)">Transaksi</span>
+              <div class="t-num" style="font-size:15px;margin-top:3px">42</div>
+            </div>
+          </div>
+        </div>
+        <div class="bottomnav">
+          <div class="navitem"><svg><use href="#i-home"/></svg>Beranda</div>
+          <div class="navitem"><svg><use href="#i-receipt"/></svg>Transaksi</div>
+          <div class="navitem"><svg><use href="#i-wallet"/></svg>Anggaran</div>
+          <div class="navitem is-on"><svg><use href="#i-chart"/></svg>Laporan</div>
+        </div>
+      </div></div>
+      <div class="phone-label"><b>07</b> Laporan</div>
+    </div>
+
+    <!-- ═══════════════ 8. SETTINGS ═══════════════ -->
+    <div class="phone-block">
+      <div class="phone"><div class="screen">
+        <div class="aurora-bg"></div>
+        <div class="statusbar"><span>10:04</span><span class="icons">▾ ▮</span></div>
+        <div class="content" style="gap:13px">
+          <div class="row gap10" style="margin-top:2px">
+            <span class="iconbtn" style="width:36px;height:36px"><svg><use href="#i-back"/></svg></span>
+            <div class="col" style="gap:1px">
+              <span class="t-body" style="font-size:10.5px;color:var(--text-3)">Pengaturan</span>
+              <span class="t-title" style="font-size:16px">Preferensi</span>
+            </div>
+          </div>
+
+          <!-- Profile card -->
+          <div class="glass glass--raised" style="padding:16px;display:flex;gap:13px;align-items:center">
+            <div style="width:50px;height:50px;border-radius:16px;background:linear-gradient(135deg,rgba(99,102,241,.35),rgba(6,182,212,.22));border:1px solid rgba(129,140,248,.35);display:grid;place-items:center;font-family:var(--font-display);font-weight:800;font-size:19px;color:#E0E7FF">A</div>
+            <div class="col" style="flex:1;gap:2px">
+              <span class="t-title" style="font-size:14px">Data lokal</span>
+              <span class="t-body" style="font-size:10.5px;color:var(--text-3)">Tidak terhubung ke cloud</span>
+            </div>
+            <span class="chip" style="font-size:9.5px;padding:3px 8px;color:#5EEAD4;border-color:rgba(34,197,94,.28);background:rgba(34,197,94,.10)">AMAN</span>
+          </div>
+
+          <span class="t-caps" style="color:var(--text-3);padding:2px 2px 0">Periode & tampilan</span>
+          <div class="glass" style="padding:3px 14px;border-radius:16px">
+            <div class="row between" style="padding:12px 0">
+              <div class="row gap10"><svg width="16" height="16" style="color:var(--indigo-hi)"><use href="#i-calendar"/></svg><span class="t-body" style="font-size:12.5px">Awal periode</span></div>
+              <span class="t-num" style="font-size:12px;color:var(--text-2)">Tanggal 1</span>
+            </div>
+            <div class="divider"></div>
+            <div class="row between" style="padding:12px 0">
+              <div class="row gap10"><svg width="16" height="16" style="color:var(--indigo-hi)"><use href="#i-eye"/></svg><span class="t-body" style="font-size:12.5px">Sembunyikan saldo</span></div>
+              <div style="width:38px;height:22px;border-radius:11px;background:linear-gradient(135deg,var(--indigo),var(--cyan));position:relative;box-shadow:0 0 14px rgba(99,102,241,.45)">
+                <div style="position:absolute;right:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#fff"></div>
+              </div>
+            </div>
+          </div>
+
+          <span class="t-caps" style="color:var(--text-3);padding:2px 2px 0">Keamanan</span>
+          <div class="glass" style="padding:3px 14px;border-radius:16px">
+            <div class="row between" style="padding:12px 0">
+              <div class="row gap10"><svg width="16" height="16" style="color:var(--indigo-hi)"><use href="#i-lock"/></svg><span class="t-body" style="font-size:12.5px">Kunci aplikasi (PIN)</span></div>
+              <span class="t-body" style="font-size:11.5px;color:var(--text-3)">Aktif</span>
+            </div>
+            <div class="divider"></div>
+            <div class="row between" style="padding:12px 0">
+              <div class="row gap10"><svg width="16" height="16" style="color:var(--indigo-hi)"><use href="#i-wallet"/></svg><span class="t-body" style="font-size:12.5px">Kelola akun</span></div>
+              <svg width="14" height="14" style="color:var(--text-3)"><use href="#i-arrow"/></svg>
+            </div>
+          </div>
+
+          <span class="t-caps" style="color:var(--text-3);padding:2px 2px 0">Data</span>
+          <div class="glass" style="padding:3px 14px;border-radius:16px">
+            <div class="row between" style="padding:12px 0">
+              <div class="row gap10"><svg width="16" height="16" style="color:var(--cyan-hi)"><use href="#i-file"/></svg><span class="t-body" style="font-size:12.5px">Ekspor cadangan (JSON)</span></div>
+              <svg width="14" height="14" style="color:var(--text-3)"><use href="#i-arrow"/></svg>
+            </div>
+            <div class="divider"></div>
+            <div class="row between" style="padding:12px 0">
+              <div class="row gap10"><svg width="16" height="16" style="color:var(--cyan-hi)"><use href="#i-file"/></svg><span class="t-body" style="font-size:12.5px">Impor cadangan</span></div>
+              <svg width="14" height="14" style="color:var(--text-3)"><use href="#i-arrow"/></svg>
+            </div>
+            <div class="divider"></div>
+            <div class="row between" style="padding:12px 0">
+              <div class="row gap10"><svg width="16" height="16" style="color:var(--cyan-hi)"><use href="#i-file"/></svg><span class="t-body" style="font-size:12.5px">Ekspor CSV</span></div>
+              <svg width="14" height="14" style="color:var(--text-3)"><use href="#i-arrow"/></svg>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      <div class="phone-label"><b>08</b> Pengaturan</div>
+    </div>
+
+    <!-- ═══════════════ 9. PIN LOCK ═══════════════ -->
+    <div class="phone-block">
+      <div class="phone"><div class="screen">
+        <div class="aurora-bg"></div>
+        <div class="statusbar"><span>10:04</span><span class="icons">▾ ▮</span></div>
+        <div style="position:relative;z-index:2;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 30px;gap:26px">
+          <div style="width:76px;height:76px;border-radius:26px;display:grid;place-items:center;background:linear-gradient(150deg,rgba(99,102,241,.28),rgba(6,182,212,.14));border:1px solid rgba(129,140,248,.34);box-shadow:0 0 44px rgba(99,102,241,.35)">
+            <svg width="34" height="34" style="color:var(--indigo-hi)"><use href="#i-lock"/></svg>
+          </div>
+          <div style="text-align:center">
+            <div class="t-title" style="font-size:19px">Masukkan PIN</div>
+            <div class="t-body" style="font-size:12px;color:var(--text-3);margin-top:5px">Kunci aplikasi aktif</div>
+          </div>
+
+          <div class="row gap12" style="margin:4px 0">
+            <span style="width:13px;height:13px;border-radius:50%;background:linear-gradient(135deg,var(--indigo),var(--cyan));box-shadow:0 0 12px rgba(99,102,241,.8)"></span>
+            <span style="width:13px;height:13px;border-radius:50%;background:linear-gradient(135deg,var(--indigo),var(--cyan));box-shadow:0 0 12px rgba(99,102,241,.8)"></span>
+            <span style="width:13px;height:13px;border-radius:50%;background:linear-gradient(135deg,var(--indigo),var(--cyan));box-shadow:0 0 12px rgba(99,102,241,.8)"></span>
+            <span style="width:13px;height:13px;border-radius:50%;background:rgba(255,255,255,.10);border:1px solid var(--stroke)"></span>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(3,64px);gap:14px">
+            <div class="glass" style="height:64px;border-radius:20px;display:grid;place-items:center"><span class="t-num" style="font-size:21px">1</span></div>
+            <div class="glass" style="height:64px;border-radius:20px;display:grid;place-items:center"><span class="t-num" style="font-size:21px">2</span></div>
+            <div class="glass" style="height:64px;border-radius:20px;display:grid;place-items:center"><span class="t-num" style="font-size:21px">3</span></div>
+            <div class="glass" style="height:64px;border-radius:20px;display:grid;place-items:center"><span class="t-num" style="font-size:21px">4</span></div>
+            <div class="glass" style="height:64px;border-radius:20px;display:grid;place-items:center"><span class="t-num" style="font-size:21px">5</span></div>
+            <div class="glass" style="height:64px;border-radius:20px;display:grid;place-items:center"><span class="t-num" style="font-size:21px">6</span></div>
+            <div class="glass" style="height:64px;border-radius:20px;display:grid;place-items:center"><span class="t-num" style="font-size:21px">7</span></div>
+            <div class="glass" style="height:64px;border-radius:20px;display:grid;place-items:center"><span class="t-num" style="font-size:21px">8</span></div>
+            <div class="glass" style="height:64px;border-radius:20px;display:grid;place-items:center"><span class="t-num" style="font-size:21px">9</span></div>
+            <div style="height:64px"></div>
+            <div class="glass" style="height:64px;border-radius:20px;display:grid;place-items:center"><span class="t-num" style="font-size:21px">0</span></div>
+            <div style="height:64px;display:grid;place-items:center"><span class="t-label" style="font-size:12px;color:var(--text-3)">Hapus</span></div>
+          </div>
+        </div>
+      </div></div>
+      <div class="phone-label"><b>09</b> Kunci PIN</div>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>
