@@ -9,14 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,21 +27,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.core.ui.OfflineStatusBadge
-import com.example.ui.theme.BackgroundRoot
-import com.example.ui.theme.DeepCarmine
-import com.example.ui.theme.NeonCrimson
-import com.example.ui.theme.OutlineHairline
+import com.example.core.security.PinHasher
+import com.example.ui.theme.AuroraAmount
+import com.example.ui.theme.AuroraGradient
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.PlusJakartaSans
-import com.example.ui.theme.SurfaceElevated
-import com.example.ui.theme.SurfaceHighlight
+import com.example.ui.theme.PrimaryAccent
+import com.example.ui.theme.PrimaryAccentHover
+import com.example.ui.theme.StrokeSubtle
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.accentFill
 
 @Composable
 fun PinLockScreen(
@@ -56,140 +57,151 @@ fun PinLockScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(BackgroundRoot)
             .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(top = 24.dp)
-        ) {
-            OfflineStatusBadge()
-            Spacer(modifier = Modifier.height(28.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SurfaceElevated)
-                    .border(1.dp, NeonCrimson.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = null,
-                    tint = NeonCrimson,
-                    modifier = Modifier.size(32.dp)
+        // ── Lock glyph ─────────────────────────────────────────────────────
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .shadow(
+                    elevation = 22.dp,
+                    shape = RoundedCornerShape(26.dp),
+                    ambientColor = PrimaryAccent,
+                    spotColor = PrimaryAccent
                 )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "KEPENG TERKUNCI",
-                fontFamily = PlusJakartaSans,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                .clip(RoundedCornerShape(26.dp))
+                .background(accentFill())
+                .border(
+                    1.dp,
+                    PrimaryAccentHover.copy(alpha = 0.34f),
+                    RoundedCornerShape(26.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Lock,
+                contentDescription = null,
+                tint = PrimaryAccentHover,
+                modifier = Modifier.size(34.dp)
             )
+        }
 
-            Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(26.dp))
 
-            Text(
-                text = if (isError) "PIN Salah, silakan coba lagi" else "Masukkan 4 digit PIN Anda",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (isError) NeonCrimson else TextSecondary
-            )
+        // ── Title + status ─────────────────────────────────────────────────
+        Text(
+            text = "Masukkan PIN",
+            fontFamily = PlusJakartaSans,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextPrimary
+        )
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(
+            text = if (isError) "PIN Salah, silakan coba lagi" else "Kunci aplikasi aktif",
+            style = MaterialTheme.typography.bodySmall,
+            fontSize = 12.sp,
+            color = if (isError) ErrorRed else TextTertiary
+        )
 
-            Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(26.dp))
 
-            // 4 Dots
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                for (i in 0 until 4) {
-                    val isFilled = enteredPin.length > i
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    isError -> NeonCrimson
-                                    isFilled -> NeonCrimson
-                                    else -> SurfaceElevated
-                                }
-                            )
-                            .border(1.dp, if (isFilled) NeonCrimson else OutlineHairline, CircleShape)
-                    )
-                }
+        // ── Dot indicators ─────────────────────────────────────────────────
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (i in 0 until 4) {
+                val isFilled = enteredPin.length > i
+                val dotShape = CircleShape
+                Box(
+                    modifier = Modifier
+                        .size(13.dp)
+                        .then(
+                            if (isFilled || isError) {
+                                Modifier.shadow(
+                                    elevation = 8.dp,
+                                    shape = dotShape,
+                                    ambientColor = if (isError) ErrorRed else PrimaryAccent,
+                                    spotColor = if (isError) ErrorRed else PrimaryAccent
+                                )
+                            } else Modifier
+                        )
+                        .clip(dotShape)
+                        .then(
+                            when {
+                                isError -> Modifier.background(ErrorRed)
+                                isFilled -> Modifier.background(AuroraGradient)
+                                else -> Modifier.background(Color.White.copy(alpha = 0.10f))
+                            }
+                        )
+                        .then(
+                            if (isFilled || isError) Modifier
+                            else Modifier.border(1.dp, StrokeSubtle, dotShape)
+                        )
+                )
             }
         }
 
-        // Keypad
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            val rows = listOf(
-                listOf("1", "2", "3"),
-                listOf("4", "5", "6"),
-                listOf("7", "8", "9"),
-                listOf("", "0", "BACK")
-            )
+        Spacer(modifier = Modifier.height(30.dp))
 
+        // ── Keypad ─────────────────────────────────────────────────────────
+        val rows = listOf(
+            listOf("1", "2", "3"),
+            listOf("4", "5", "6"),
+            listOf("7", "8", "9"),
+            listOf("", "0", "BACK")
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             rows.forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     row.forEach { key ->
-                        if (key.isEmpty()) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        } else {
-                            Box(
+                        when {
+                            key.isEmpty() -> Spacer(modifier = Modifier.size(64.dp))
+                            key == "BACK" -> Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(56.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(SurfaceHighlight)
-                                    .border(1.dp, OutlineHairline, RoundedCornerShape(8.dp))
+                                    .size(64.dp)
+                                    .clip(RoundedCornerShape(20.dp))
                                     .clickable {
                                         isError = false
-                                        if (key == "BACK") {
-                                            if (enteredPin.isNotEmpty()) enteredPin = enteredPin.dropLast(1)
-                                        } else {
-                                            if (enteredPin.length < 4) {
-                                                val newPin = enteredPin + key
-                                                enteredPin = newPin
-                                                if (newPin.length == 4) {
-                                                    if (newPin == correctPin) {
-                                                        onUnlocked()
-                                                    } else {
-                                                        isError = true
-                                                        enteredPin = ""
-                                                    }
+                                        if (enteredPin.isNotEmpty()) enteredPin = enteredPin.dropLast(1)
+                                    }
+                                    .testTag("pin_key_$key"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Hapus",
+                                    fontFamily = PlusJakartaSans,
+                                    fontSize = 12.sp,
+                                    color = TextTertiary
+                                )
+                            }
+                            else -> GlassSurface(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clickable {
+                                        isError = false
+                                        if (enteredPin.length < 4) {
+                                            val newPin = enteredPin + key
+                                            enteredPin = newPin
+                                            if (newPin.length == 4) {
+                                                if (PinHasher.matches(newPin, correctPin)) {
+                                                    onUnlocked()
+                                                } else {
+                                                    isError = true
+                                                    enteredPin = ""
                                                 }
                                             }
                                         }
                                     }
                                     .testTag("pin_key_$key"),
-                                contentAlignment = Alignment.Center
+                                cornerRadius = 20.dp
                             ) {
-                                if (key == "BACK") {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                        contentDescription = "Hapus",
-                                        tint = NeonCrimson,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                } else {
-                                    Text(
-                                        text = key,
-                                        fontFamily = PlusJakartaSans,
-                                        fontSize = 22.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TextPrimary
-                                    )
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AuroraAmount(text = key, fontSize = 21)
                                 }
                             }
                         }

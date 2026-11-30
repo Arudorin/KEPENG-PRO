@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,15 +20,19 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,8 +53,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,22 +67,27 @@ import com.example.core.database.AccountType
 import com.example.core.database.AccountWithBalance
 import com.example.core.money.MoneyFormatter
 import com.example.core.money.MoneyParser
-import com.example.core.ui.CategoryGlyph
-import com.example.core.ui.TacticalButton
-import com.example.core.ui.TacticalCard
-import com.example.ui.theme.BackgroundRoot
-import com.example.ui.theme.DeepCarmine
+import com.example.ui.theme.AuroraAmount
+import com.example.ui.theme.AuroraGradient
+import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.GlassDivider
+import com.example.core.ui.resolveCategoryIcon
+import com.example.ui.theme.GlassIconTile
+import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.NeonCrimson
-import com.example.ui.theme.OnAccent
-import com.example.ui.theme.OutlineHairline
-import com.example.ui.theme.SpaceGrotesk
-import com.example.ui.theme.SurfaceBase
-import com.example.ui.theme.SurfaceElevated
-import com.example.ui.theme.SurfaceInput
+import com.example.ui.theme.PlusJakartaSans
+import com.example.ui.theme.PrimaryAccent
+import com.example.ui.theme.PrimaryAccentHover
+import com.example.ui.theme.SectionLabel
+import com.example.ui.theme.ScreenHeader
+import com.example.ui.theme.StrokeAccentStrong
+import com.example.ui.theme.StrokeSubtle
+import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.TacticalMint
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.accentFill
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -97,57 +110,104 @@ fun AccountListScreen(
     var accountToReconcile by remember { mutableStateOf<AccountWithBalance?>(null) }
     var accountToDelete by remember { mutableStateOf<AccountWithBalance?>(null) }
 
+    val activeAccounts = accounts.filter { !it.isArchived }
+    val totalBalance = activeAccounts.filter { it.includeInTotal }.sumOf { it.currentBalance }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = BackgroundRoot,
+        containerColor = Color.Transparent,
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showAddDialog = true },
-                containerColor = NeonCrimson,
-                contentColor = OnAccent,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.testTag("fab_add_account")
+            Box(
+                modifier = Modifier
+                    .size(58.dp)
+                    .shadow(
+                        elevation = 12.dp,
+                        shape = RoundedCornerShape(19.dp),
+                        ambientColor = PrimaryAccent,
+                        spotColor = PrimaryAccent
+                    )
+                    .clip(RoundedCornerShape(19.dp))
+                    .background(AuroraGradient)
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(19.dp))
+                    .clickable { showAddDialog = true }
+                    .testTag("fab_add_account"),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Tambah Akun")
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Tambah Akun",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
             }
         }
     ) { innerPadding ->
-        Column(
+        LazyColumn(
             modifier = modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(innerPadding),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Accounts are an action-focused list: orient first, then scan owned accounts.
-            Text(
-                text = "Akun",
-                fontFamily = SpaceGrotesk,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
-            Text(
-                text = "Saldo di setiap tempat",
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                    .background(SurfaceBase).border(1.dp, OutlineHairline, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("${accounts.count { !it.isArchived }} akun aktif", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                Text(MoneyFormatter.format(accounts.filter { !it.isArchived && it.includeInTotal }.sumOf { it.currentBalance }), fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, color = TextPrimary)
+            // ── Header ─────────────────────────────────────────────────────
+            item {
+                ScreenHeader(title = "Akun", eyebrow = "Kelola")
             }
-            Spacer(modifier = Modifier.height(14.dp))
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            // ── Summary ────────────────────────────────────────────────────
+            item {
+                GlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 16.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    ) {
+                        SectionLabel("Total saldo aktif", color = TextTertiary)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        AuroraAmount(
+                            text = MoneyFormatter.format(totalBalance),
+                            fontSize = 24
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "${activeAccounts.size} akun aktif",
+                            fontFamily = PlusJakartaSans,
+                            fontSize = 11.sp,
+                            color = TextTertiary
+                        )
+                    }
+                }
+            }
+
+            if (accounts.isEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 48.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Belum ada akun",
+                            fontFamily = PlusJakartaSans,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            color = TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Tambahkan akun untuk mulai mencatat saldo",
+                            fontFamily = PlusJakartaSans,
+                            fontSize = 11.5.sp,
+                            color = TextTertiary
+                        )
+                    }
+                }
+            } else {
+                item { AccountSectionLabel("Daftar akun") }
                 items(accounts, key = { it.id }) { acc ->
                     AccountCardItem(
                         account = acc,
@@ -251,19 +311,20 @@ fun AccountListScreen(
         accountToDelete?.let { acc ->
             AlertDialog(
                 onDismissRequest = { accountToDelete = null },
-                containerColor = SurfaceElevated,
+                containerColor = SurfaceContainerHigh,
+                shape = RoundedCornerShape(20.dp),
                 icon = {
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = null,
-                        tint = NeonCrimson,
+                        tint = ErrorRed,
                         modifier = Modifier.size(28.dp)
                     )
                 },
                 title = {
                     Text(
                         text = "Hapus Akun '${acc.name}'?",
-                        fontFamily = SpaceGrotesk,
+                        fontFamily = PlusJakartaSans,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                     )
@@ -273,7 +334,7 @@ fun AccountListScreen(
                         Text(
                             text = "PERINGATAN: Menghapus akun ini akan menghapus saldo (${MoneyFormatter.format(acc.currentBalance)}) dan seluruh riwayat transaksi yang terhubung dengan akun ini secara permanen.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = NeonCrimson,
+                            color = ErrorRed,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
@@ -293,7 +354,7 @@ fun AccountListScreen(
                             }
                         }
                     ) {
-                        Text("Ya, Hapus Permanen", color = NeonCrimson, fontWeight = FontWeight.Bold)
+                        Text("Ya, Hapus Permanen", color = ErrorRed, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -307,6 +368,24 @@ fun AccountListScreen(
 }
 
 @Composable
+private fun AccountSectionLabel(text: String) {
+    SectionLabel(
+        text = text,
+        modifier = Modifier.padding(start = 2.dp, top = 4.dp)
+    )
+}
+
+/** Account-type glyph, independent of the per-account custom icon. */
+private fun accountTypeIcon(type: String): ImageVector = when (type) {
+    AccountType.BANK.name -> Icons.Default.AccountBalance
+    AccountType.EWALLET.name -> Icons.Default.Smartphone
+    AccountType.CREDIT.name -> Icons.Default.CreditCard
+    AccountType.SAVINGS.name -> Icons.Default.Savings
+    AccountType.CASH.name -> Icons.Default.AccountBalanceWallet
+    else -> Icons.Default.AccountBalanceWallet
+}
+
+@Composable
 fun AccountCardItem(
     account: AccountWithBalance,
     onEdit: () -> Unit,
@@ -314,10 +393,17 @@ fun AccountCardItem(
     onDelete: () -> Unit,
     onArchiveToggle: () -> Unit
 ) {
-    TacticalCard(
-        modifier = Modifier.fillMaxWidth(),
-        borderColor = if (account.isArchived) OutlineHairline.copy(alpha = 0.5f) else OutlineHairline,
-        backgroundColor = if (account.isArchived) SurfaceElevated.copy(alpha = 0.5f) else SurfaceBase
+    val typeDisplayName = try {
+        AccountType.valueOf(account.type).displayName
+    } catch (e: Exception) {
+        account.type
+    }
+
+    GlassSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (account.isArchived) 0.55f else 1f),
+        cornerRadius = 16.dp
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -325,64 +411,65 @@ fun AccountCardItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CategoryGlyph(
-                        iconName = account.icon ?: "wallet",
-                        kind = if (account.currentBalance >= 0) "INCOME" else "EXPENSE"
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    GlassIconTile(
+                        icon = account.icon
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { resolveCategoryIcon(it) }
+                            ?: accountTypeIcon(account.type),
+                        tint = if (account.currentBalance >= 0) TacticalMint else NeonCrimson,
+                        size = 40.dp,
+                        cornerRadius = 13.dp,
+                        iconSize = 19.dp
                     )
                     Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = account.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (account.isArchived) TextTertiary else TextPrimary
-                            )
-                            if (account.isArchived) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "(Arsip)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextTertiary
-                                )
-                            }
-                        }
-
-                        val typeDisplayName = try {
-                            AccountType.valueOf(account.type).displayName
-                        } catch (e: Exception) {
-                            account.type
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = typeDisplayName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            text = account.name,
+                            fontFamily = PlusJakartaSans,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (account.isArchived) "$typeDisplayName • Arsip" else typeDisplayName,
+                            fontFamily = PlusJakartaSans,
+                            fontSize = 10.5.sp,
+                            color = TextTertiary,
+                            maxLines = 1
                         )
                     }
                 }
 
+                Spacer(modifier = Modifier.width(10.dp))
+
                 Column(horizontalAlignment = Alignment.End) {
                     val isNegative = account.currentBalance < 0
-                    Text(
+                    AuroraAmount(
                         text = MoneyFormatter.format(account.currentBalance),
-                        fontFamily = SpaceGrotesk,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 14,
                         color = if (isNegative) NeonCrimson else TextPrimary
                     )
                     if (!account.includeInTotal) {
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "Tidak dihitung",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextTertiary,
-                            fontSize = 10.sp
+                            fontFamily = PlusJakartaSans,
+                            fontSize = 9.5.sp,
+                            color = TextTertiary
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+            GlassDivider()
+            Spacer(modifier = Modifier.height(4.dp))
 
             // Action row
             Row(
@@ -390,49 +477,69 @@ fun AccountCardItem(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Rekonsiliasi Button
-                TextButton(onClick = onReconcile) {
+                // Rekonsiliasi
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onReconcile)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(
                         imageVector = Icons.Default.Sync,
                         contentDescription = "Rekonsiliasi",
                         tint = TacticalMint,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Rekonsiliasi", color = TacticalMint, fontSize = 12.sp)
-                }
-
-                // Edit Button
-                IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Ubah",
-                        tint = TextSecondary,
-                        modifier = Modifier.size(16.dp)
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "Rekonsiliasi",
+                        fontFamily = PlusJakartaSans,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TacticalMint
                     )
                 }
 
-                // Delete Button (NEW!)
-                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Hapus Akun",
-                        tint = NeonCrimson,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                Spacer(modifier = Modifier.weight(1f))
 
-                // Archive / Unarchive Button
-                IconButton(onClick = onArchiveToggle, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        imageVector = if (account.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
-                        contentDescription = if (account.isArchived) "Pulihkan" else "Arsipkan",
-                        tint = TextTertiary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                AccountIconAction(
+                    icon = Icons.Default.Edit,
+                    contentDescription = "Ubah",
+                    tint = TextSecondary,
+                    onClick = onEdit
+                )
+                AccountIconAction(
+                    icon = Icons.Default.Delete,
+                    contentDescription = "Hapus Akun",
+                    tint = NeonCrimson,
+                    onClick = onDelete
+                )
+                AccountIconAction(
+                    icon = if (account.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
+                    contentDescription = if (account.isArchived) "Pulihkan" else "Arsipkan",
+                    tint = TextTertiary,
+                    onClick = onArchiveToggle
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun AccountIconAction(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    IconButton(onClick = onClick, modifier = Modifier.size(34.dp)) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
@@ -454,11 +561,12 @@ fun AccountFormDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = SurfaceElevated,
+        containerColor = SurfaceContainerHigh,
+        shape = RoundedCornerShape(20.dp),
         title = {
             Text(
                 text = title,
-                fontFamily = SpaceGrotesk,
+                fontFamily = PlusJakartaSans,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
             )
@@ -470,13 +578,14 @@ fun AccountFormDialog(
                     onValueChange = { name = it },
                     label = { Text("Nama Akun", color = TextSecondary) },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary,
-                        focusedBorderColor = NeonCrimson,
-                        unfocusedBorderColor = OutlineHairline,
-                        focusedContainerColor = SurfaceInput,
-                        unfocusedContainerColor = SurfaceInput
+                        focusedBorderColor = PrimaryAccentHover,
+                        unfocusedBorderColor = StrokeSubtle,
+                        focusedContainerColor = Color.White.copy(alpha = 0.045f),
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.045f)
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -484,7 +593,7 @@ fun AccountFormDialog(
                 Text(
                     text = "Tipe Akun",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    color = TextTertiary,
                     fontWeight = FontWeight.Bold
                 )
 
@@ -493,16 +602,25 @@ fun AccountFormDialog(
                         val isSelected = selectedType == type
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(if (isSelected) NeonCrimson.copy(alpha = 0.2f) else SurfaceInput)
-                                .border(1.dp, if (isSelected) NeonCrimson else OutlineHairline, RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(9999.dp))
+                                .then(
+                                    if (isSelected) Modifier.background(accentFill())
+                                    else Modifier.background(Color.White.copy(alpha = 0.045f))
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isSelected) StrokeAccentStrong else StrokeSubtle,
+                                    RoundedCornerShape(9999.dp)
+                                )
                                 .clickable { selectedType = type }
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
                         ) {
                             Text(
                                 text = type.displayName,
+                                fontFamily = PlusJakartaSans,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) NeonCrimson else TextPrimary,
+                                color = if (isSelected) TextPrimary else TextSecondary,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 11.sp
                             )
                         }
@@ -519,13 +637,14 @@ fun AccountFormDialog(
                             Text(MoneyFormatter.format(parsed), color = TacticalMint, fontSize = 11.sp)
                         },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = TextPrimary,
                             unfocusedTextColor = TextPrimary,
-                            focusedBorderColor = NeonCrimson,
-                            unfocusedBorderColor = OutlineHairline,
-                            focusedContainerColor = SurfaceInput,
-                            unfocusedContainerColor = SurfaceInput
+                            focusedBorderColor = PrimaryAccentHover,
+                            unfocusedBorderColor = StrokeSubtle,
+                            focusedContainerColor = Color.White.copy(alpha = 0.045f),
+                            unfocusedContainerColor = Color.White.copy(alpha = 0.045f)
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -545,8 +664,11 @@ fun AccountFormDialog(
                         checked = includeInTotal,
                         onCheckedChange = { includeInTotal = it },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = NeonCrimson,
-                            checkedTrackColor = DeepCarmine
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = PrimaryAccent,
+                            uncheckedThumbColor = TextTertiary,
+                            uncheckedTrackColor = Color.White.copy(alpha = 0.10f),
+                            uncheckedBorderColor = StrokeSubtle
                         )
                     )
                 }
@@ -561,7 +683,11 @@ fun AccountFormDialog(
                     }
                 }
             ) {
-                Text("Simpan", color = NeonCrimson, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Simpan",
+                    color = PrimaryAccentHover,
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
         dismissButton = {
@@ -584,11 +710,12 @@ fun ReconcileDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = SurfaceElevated,
+        containerColor = SurfaceContainerHigh,
+        shape = RoundedCornerShape(20.dp),
         title = {
             Text(
                 text = "Rekonsiliasi Saldo",
-                fontFamily = SpaceGrotesk,
+                fontFamily = PlusJakartaSans,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
             )
@@ -614,13 +741,14 @@ fun ReconcileDialog(
                     onValueChange = { actualBalanceText = it },
                     label = { Text("Saldo Sebenarnya (Real)", color = TextSecondary) },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary,
                         focusedBorderColor = TacticalMint,
-                        unfocusedBorderColor = OutlineHairline,
-                        focusedContainerColor = SurfaceInput,
-                        unfocusedContainerColor = SurfaceInput
+                        unfocusedBorderColor = StrokeSubtle,
+                        focusedContainerColor = Color.White.copy(alpha = 0.045f),
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.045f)
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )

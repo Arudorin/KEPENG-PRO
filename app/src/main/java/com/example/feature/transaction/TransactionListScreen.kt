@@ -1,7 +1,6 @@
 package com.example.feature.transaction
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,12 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -40,9 +36,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.database.AccountWithBalance
@@ -54,22 +53,21 @@ import com.example.core.time.DateUtils
 import com.example.core.time.FinancialPeriod
 import com.example.core.ui.CategoryGlyph
 import com.example.core.ui.EmptyStateView
-import com.example.core.ui.TacticalCard
-import com.example.ui.theme.BackgroundRoot
+import com.example.ui.theme.AuroraAmount
+import com.example.ui.theme.AuroraGradient
+import com.example.ui.theme.GlassChip
+import com.example.ui.theme.GlassDivider
+import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.NeonCrimson
-import com.example.ui.theme.OnAccent
-import com.example.ui.theme.OutlineHairline
 import com.example.ui.theme.PlusJakartaSans
-import com.example.ui.theme.SpaceGrotesk
-import com.example.ui.theme.SurfaceElevated
-import com.example.ui.theme.SurfaceBase
-import com.example.ui.theme.SurfaceInput
+import com.example.ui.theme.PrimaryAccent
+import com.example.ui.theme.ScreenHeader
+import com.example.ui.theme.SecondaryAccentLight
+import com.example.ui.theme.SectionLabel
+import com.example.ui.theme.StrokeSubtle
 import com.example.ui.theme.TacticalMint
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
-import java.time.LocalDate
-import com.example.ui.theme.ElectricCyan
 
 @Composable
 fun TransactionListScreen(
@@ -109,16 +107,25 @@ fun TransactionListScreen(
     }
 
     Scaffold(
-        containerColor = BackgroundRoot,
+        containerColor = Color.Transparent,
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = onAddTransaction,
-                containerColor = NeonCrimson,
-                contentColor = OnAccent,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.testTag("fab_add_transaction")
+            val fabShape = RoundedCornerShape(19.dp)
+            Box(
+                modifier = Modifier
+                    .size(58.dp)
+                    .shadow(12.dp, fabShape, ambientColor = PrimaryAccent, spotColor = PrimaryAccent)
+                    .clip(fabShape)
+                    .background(AuroraGradient)
+                    .clickable(onClick = onAddTransaction)
+                    .testTag("fab_add_transaction"),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Tambah Transaksi")
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Tambah Transaksi",
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp)
+                )
             }
         }
     ) { innerPadding ->
@@ -128,33 +135,48 @@ fun TransactionListScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            // Clear date-and-amount header distinguishes the ledger from the dashboard.
-            Text(
-                text = "Transaksi",
-                fontFamily = PlusJakartaSans,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
+            ScreenHeader(
+                title = "Transaksi",
+                eyebrow = currentPeriod.displayLabel
             )
-            Text(
-                text = currentPeriod.displayLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary
-            )
+
             Spacer(modifier = Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(SurfaceBase).border(1.dp, OutlineHairline, RoundedCornerShape(14.dp)).padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+
+            // Month-to-date income vs. expense, one resting glass panel.
+            GlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 16.dp
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("MASUK BULAN INI", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                    Text(MoneyFormatter.format(visibleIncome), style = MaterialTheme.typography.titleSmall, color = TacticalMint, fontWeight = FontWeight.Bold)
-                }
-                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text("KELUAR BULAN INI", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                    Text(MoneyFormatter.format(visibleExpense), style = MaterialTheme.typography.titleSmall, color = NeonCrimson, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        SectionLabel("MASUK BULAN INI")
+                        Spacer(modifier = Modifier.height(4.dp))
+                        AuroraAmount(
+                            text = MoneyFormatter.format(visibleIncome),
+                            fontSize = 15,
+                            color = TacticalMint
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        SectionLabel("KELUAR BULAN INI")
+                        Spacer(modifier = Modifier.height(4.dp))
+                        AuroraAmount(
+                            text = MoneyFormatter.format(visibleExpense),
+                            fontSize = 15,
+                            color = NeonCrimson
+                        )
+                    }
                 }
             }
+
             Spacer(modifier = Modifier.height(14.dp))
 
             // Search Bar
@@ -181,21 +203,21 @@ fun TransactionListScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary,
-                    focusedBorderColor = NeonCrimson,
-                    unfocusedBorderColor = OutlineHairline,
-                    focusedContainerColor = SurfaceInput,
-                    unfocusedContainerColor = SurfaceInput
+                    focusedBorderColor = PrimaryAccent,
+                    unfocusedBorderColor = StrokeSubtle,
+                    focusedContainerColor = Color.White.copy(alpha = 0.045f),
+                    unfocusedContainerColor = Color.White.copy(alpha = 0.045f)
                 ),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
                     .testTag("transaction_search_field")
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // Filter Chips Row (Enlarged to 48dp for easy thumb touch)
+            // Filter Chips Row (48dp touch target for easy thumb reach)
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(end = 20.dp),
@@ -210,36 +232,21 @@ fun TransactionListScreen(
                     TransactionType.TRANSFER.name to "Transfer"
                 )
                 items(filters) { (key, label) ->
-                    val isSelected = selectedTypeFilter == key
                     Box(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(9999.dp))
-                            .background(
-                                if (isSelected) NeonCrimson else SurfaceElevated
-                            )
-                            .border(
-                                1.dp,
-                                if (isSelected) NeonCrimson else OutlineHairline,
-                                RoundedCornerShape(9999.dp)
-                            )
-                            .clickable { selectedTypeFilter = key }
-                            .padding(horizontal = 20.dp)
-                            .testTag("filter_$key"),
+                        modifier = Modifier.height(48.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = label,
-                            fontFamily = SpaceGrotesk,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) OnAccent else TextSecondary
+                        GlassChip(
+                            label = label,
+                            selected = selectedTypeFilter == key,
+                            onClick = { selectedTypeFilter = key },
+                            modifier = Modifier.testTag("filter_$key")
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Transaction Groups List
             if (groupedByDate.isEmpty()) {
@@ -251,61 +258,77 @@ fun TransactionListScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
                     groupedByDate.forEach { (dateEpoch, dayTransactions) ->
                         val localDate = DateUtils.fromEpochDay(dateEpoch)
                         val dayExpense = dayTransactions.filter { it.type == TransactionType.EXPENSE.name }.sumOf { it.amount }
                         val dayIncome = dayTransactions.filter { it.type == TransactionType.INCOME.name }.sumOf { it.amount }
 
-                        item(key = "header_$dateEpoch") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = DateUtils.formatDisplayDate(localDate),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextSecondary,
-                                    fontWeight = FontWeight.Bold
-                                )
+                        // Header + one glass card per day, rows separated by a hairline.
+                        item(key = "day_$dateEpoch") {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SectionLabel(DateUtils.formatDisplayDate(localDate))
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (dayIncome > 0) {
-                                        Text(
-                                            text = "+${MoneyFormatter.format(dayIncome)}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = TacticalMint,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (dayIncome > 0) {
+                                            AuroraAmount(
+                                                text = "+ ${MoneyFormatter.format(dayIncome)}",
+                                                fontSize = 12,
+                                                color = TacticalMint
+                                            )
+                                        }
+                                        if (dayExpense > 0) {
+                                            AuroraAmount(
+                                                text = "− ${MoneyFormatter.format(dayExpense)}",
+                                                fontSize = 12,
+                                                color = NeonCrimson
+                                            )
+                                        }
                                     }
-                                    if (dayExpense > 0) {
-                                        Text(
-                                            text = "-${MoneyFormatter.format(dayExpense)}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = NeonCrimson,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                }
+
+                                Spacer(modifier = Modifier.height(7.dp))
+
+                                GlassSurface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    cornerRadius = 16.dp
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                                    ) {
+                                        dayTransactions.forEachIndexed { index, tx ->
+                                            val category = categories.find { it.id == tx.categoryId }
+                                            val sourceAccount = accounts.find { it.id == tx.accountId }
+                                            val destAccount = accounts.find { it.id == tx.toAccountId }
+
+                                            if (index > 0) {
+                                                GlassDivider()
+                                            }
+                                            TransactionRowContent(
+                                                transaction = tx,
+                                                category = category,
+                                                sourceAccount = sourceAccount,
+                                                destAccount = destAccount,
+                                                modifier = Modifier
+                                                    .clickable { onEditTransaction(tx) }
+                                                    .testTag("tx_item_${tx.id}"),
+                                                horizontalPadding = 0.dp
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-
-                        items(dayTransactions, key = { it.id }) { tx ->
-                            val category = categories.find { it.id == tx.categoryId }
-                            val sourceAccount = accounts.find { it.id == tx.accountId }
-                            val destAccount = accounts.find { it.id == tx.toAccountId }
-
-                            TransactionRowItem(
-                                transaction = tx,
-                                category = category,
-                                sourceAccount = sourceAccount,
-                                destAccount = destAccount,
-                                onClick = { onEditTransaction(tx) }
-                            )
                         }
                     }
                 }
@@ -322,81 +345,105 @@ fun TransactionRowItem(
     destAccount: AccountWithBalance?,
     onClick: () -> Unit
 ) {
-    TacticalCard(
+    GlassSurface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
             .testTag("tx_item_${transaction.id}"),
-        borderColor = OutlineHairline
+        cornerRadius = 16.dp
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Icon
-            if (transaction.type == TransactionType.TRANSFER.name) {
-                CategoryGlyph(iconName = "account_balance", kind = "TRANSFER", colorHex = "#64B5F6")
-            } else {
-                CategoryGlyph(iconName = category?.icon, kind = transaction.type, colorHex = category?.colorHex)
+        TransactionRowContent(
+            transaction = transaction,
+            category = category,
+            sourceAccount = sourceAccount,
+            destAccount = destAccount
+        )
+    }
+}
+
+/**
+ * Shared row body: glyph, title/subline, amount. Hosted either inside its own
+ * glass card (standalone [TransactionRowItem]) or inside a day group card, where
+ * the card already supplies the horizontal inset.
+ */
+@Composable
+private fun TransactionRowContent(
+    transaction: TransactionEntity,
+    category: Category?,
+    sourceAccount: AccountWithBalance?,
+    destAccount: AccountWithBalance?,
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 12.dp
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPadding, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Icon
+        if (transaction.type == TransactionType.TRANSFER.name) {
+            CategoryGlyph(iconName = "account_balance", kind = "TRANSFER", colorHex = "#64B5F6", size = 42.dp)
+        } else {
+            CategoryGlyph(iconName = category?.icon, kind = transaction.type, colorHex = category?.colorHex, size = 42.dp)
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        // Details
+        Column(modifier = Modifier.weight(1f)) {
+            val title = when (transaction.type) {
+                TransactionType.TRANSFER.name -> "Transfer: ${sourceAccount?.name ?: "?"} → ${destAccount?.name ?: "?"}"
+                else -> category?.name ?: "Tanpa Kategori"
             }
+            Text(
+                text = title,
+                fontFamily = PlusJakartaSans,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
-            Spacer(modifier = Modifier.width(12.dp))
-
-            // Details
-            Column(modifier = Modifier.weight(1f)) {
-                val title = when (transaction.type) {
-                    TransactionType.TRANSFER.name -> "Transfer: ${sourceAccount?.name ?: "?"} → ${destAccount?.name ?: "?"}"
-                    else -> category?.name ?: "Tanpa Kategori"
+            val subline = buildString {
+                if (!transaction.note.isNullOrBlank()) {
+                    append(transaction.note)
+                    append(" • ")
                 }
+                if (transaction.type != TransactionType.TRANSFER.name) {
+                    append(sourceAccount?.name ?: "Akun")
+                }
+            }
+            if (subline.isNotBlank()) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextPrimary,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                val subline = buildString {
-                    if (!transaction.note.isNullOrBlank()) {
-                        append(transaction.note)
-                        append(" • ")
-                    }
-                    if (transaction.type != TransactionType.TRANSFER.name) {
-                        append(sourceAccount?.name ?: "Akun")
-                    }
-                }
-                if (subline.isNotBlank()) {
-                    Text(
-                        text = subline,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextTertiary,
-                        maxLines = 1
-                    )
-                }
-            }
-
-            // Amount
-            val amountColor = when (transaction.type) {
-                TransactionType.EXPENSE.name -> NeonCrimson
-                TransactionType.INCOME.name -> TacticalMint
-                else -> ElectricCyan
-            }
-            val amountPrefix = when (transaction.type) {
-                TransactionType.EXPENSE.name -> "-"
-                TransactionType.INCOME.name -> "+"
-                else -> ""
-            }
-
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "$amountPrefix${MoneyFormatter.format(transaction.amount)}",
-                    fontFamily = PlusJakartaSans,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = amountColor
+                    text = subline,
+                    fontSize = 10.5.sp,
+                    color = TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        // Amount
+        val amountColor = when (transaction.type) {
+            TransactionType.EXPENSE.name -> NeonCrimson
+            TransactionType.INCOME.name -> TacticalMint
+            else -> SecondaryAccentLight
+        }
+        val amountPrefix = when (transaction.type) {
+            TransactionType.EXPENSE.name -> "-"
+            TransactionType.INCOME.name -> "+"
+            else -> ""
+        }
+
+        AuroraAmount(
+            text = "$amountPrefix${MoneyFormatter.format(transaction.amount)}",
+            fontSize = 14,
+            color = amountColor
+        )
     }
 }

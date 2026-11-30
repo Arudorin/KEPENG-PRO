@@ -25,9 +25,9 @@ enum class TransactionType(val displayName: String) {
 }
 
 enum class DebtType(val displayName: String) {
-    HUTANG("Hutang Saya"),       // Uang yang kita pinjam dari orang / bank
-    PIUTANG("Piutang"),          // Uang kita yang dipinjam orang lain
-    CICILAN("Cicilan Barang")    // Angsuran PayLater / KPR / Elektronik
+    HUTANG("Hutang Saya"),
+    PIUTANG("Piutang"),
+    CICILAN("Cicilan Barang")
 }
 
 @Entity(tableName = "accounts")
@@ -42,7 +42,11 @@ data class Account(
     val icon: String? = null,
     val sortOrder: Int = 0,
     val isArchived: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val deletedAt: Long? = null,
+    val syncVersion: Int = 0,
+    val firestoreDocId: String? = null
 )
 
 @Entity(
@@ -62,7 +66,12 @@ data class Category(
     val icon: String? = null,
     val sortOrder: Int = 0,
     val isArchived: Boolean = false,
-    val isSystem: Boolean = false
+    val isSystem: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val deletedAt: Long? = null,
+    val syncVersion: Int = 0,
+    val firestoreDocId: String? = null
 )
 
 @Entity(
@@ -83,10 +92,12 @@ data class TransactionEntity(
     val categoryId: String? = null, // Null for TRANSFER
     val date: Int, // LocalDate.toEpochDay()
     val note: String? = null,
-    val recurringRuleId: String? = null,
     val debtId: String? = null, // Jika transaksi ini pembayaran cicilan/hutang/piutang
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val deletedAt: Long? = null,
+    val syncVersion: Int = 0,
+    val firestoreDocId: String? = null
 )
 
 @Entity(
@@ -100,7 +111,12 @@ data class Budget(
     val id: String, // UUID
     val periodKey: String, // e.g. "2026-11"
     val categoryId: String?, // Null indicates overall total budget
-    val amount: Long
+    val amount: Long,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val deletedAt: Long? = null,
+    val syncVersion: Int = 0,
+    val firestoreDocId: String? = null
 )
 
 @Entity(tableName = "debts")
@@ -119,23 +135,9 @@ data class DebtEntity(
     val accountId: String? = null, // Akun penampung / pembayar
     val isSettled: Boolean = false, // Status lunas
     val note: String? = null,
-    val createdAt: Long = System.currentTimeMillis()
-)
-
-@Entity(tableName = "recurring_rules")
-data class RecurringRule(
-    @PrimaryKey
-    val id: String,
-    val type: String, // EXPENSE, INCOME, TRANSFER
-    val amount: Long,
-    val accountId: String,
-    val toAccountId: String? = null,
-    val categoryId: String? = null,
-    val note: String? = null,
-    val frequency: String, // DAILY, WEEKLY, MONTHLY
-    val interval: Int = 1,
-    val startDate: Int, // epochDay
-    val autoPost: Boolean = true,
-    val lastGeneratedDate: Int? = null,
-    val isActive: Boolean = true
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val deletedAt: Long? = null,
+    val syncVersion: Int = 0,
+    val firestoreDocId: String? = null
 )
