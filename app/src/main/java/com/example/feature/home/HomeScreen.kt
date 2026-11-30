@@ -118,12 +118,27 @@ fun HomeScreen(
     val daysRemaining = (ChronoUnit.DAYS.between(LocalDate.now(), currentPeriod.endDate).toInt() + 1)
         .coerceAtLeast(1)
 
-    // Jatah harian: what is actually left to spend once money owed is set aside,
-    // spread over the days remaining in the period. Money already promised to a
-    // hutang/cicilan is not spendable, so it is subtracted before dividing.
-    // Piutang is money owed *to* the user and is not counted as spendable cash.
-    val dailyAllowance = remember(totalBalance, totalHutang, daysRemaining) {
-        val spendable = (totalBalance - totalHutang).coerceAtLeast(0L)
+    // Jatah harian: saldo minus kewajiban yang jatuh tempo bulan ini, dibagi
+    // sisa hari.
+    //
+    // Earlier this subtracted the whole remaining debt, which is wrong: a 12jt
+    // car loan does not make 12jt unavailable this month, only this month's
+    // installment. Subtracting the full principal pushed the figure to zero for
+    // anyone with a large long-running debt.
+    //
+    // Piutang is money owed *to* the user, so it is not subtracted here.
+    val monthlyObligation = remember(debts) {
+        debts.filter {
+            (it.type == DebtType.HUTANG.name || it.type == DebtType.CICILAN.name) && !it.isSettled
+        }.sumOf { debt ->
+            val remaining = (debt.totalAmount - debt.paidAmount).coerceAtLeast(0L)
+            // A fixed installment is what is actually due; without one, fall
+            // back to the remaining balance rather than guessing.
+            if (debt.monthlyPayment > 0L) minOf(debt.monthlyPayment, remaining) else remaining
+        }
+    }
+    val dailyAllowance = remember(totalBalance, monthlyObligation, daysRemaining) {
+        val spendable = (totalBalance - monthlyObligation).coerceAtLeast(0L)
         spendable / daysRemaining
     }
 

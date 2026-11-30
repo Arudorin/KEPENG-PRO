@@ -19,10 +19,10 @@ val CardSurfaceRaisedStart = Color(0x8C232636) // ~55%
 val CardSurfaceRaisedEnd = Color(0x732D3146)   // ~45%
 
 // Ambient mesh glows painted behind every screen.
-val AmbientIndigo = Color(0x386366F1)   // 22%
-val AmbientMagenta = Color(0x24D946EF)  // 14%
-val AmbientCyan = Color(0x2106B6D4)     // 13%
-val AmbientTeal = Color(0x1A14B8A6)     // 10%
+val AmbientIndigo = Color(0x4A6366F1)   // 29%
+val AmbientMagenta = Color(0x33D946EF)  // 20%
+val AmbientCyan = Color(0x2E06B6D4)     // 18%
+val AmbientTeal = Color(0x2614B8A6)     // 15%
 
 // Stronger accent stroke for selected chips / segmented controls.
 val StrokeAccentStrong = Color(0x736366F1) // 45%
