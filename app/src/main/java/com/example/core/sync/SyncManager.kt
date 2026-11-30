@@ -122,17 +122,14 @@ class SyncManager(
         }
     }
 
-    /** Manual "Sinkronkan sekarang": push local, then pull anything newer. */
+    /** Manual "Sinkronkan sekarang": kirim data lokal ke cloud (overwrite + hapus yang tidak ada di HP). Tidak menarik data balik. */
     suspend fun syncNow() {
         val uid = remote.currentUid() ?: return
-        _status.update { it.copy(isBusy = true, message = null) }
+        _status.update { it.copy(isBusy = true, message = "Mengirim data ke cloud…") }
         try {
             val localSnap = local.snapshot()
             remote.push(uid, localSnap)
-            val cloudSnap = remote.pull(uid)
-            val merged = SnapshotMerger.merge(localSnap, cloudSnap)
-            local.applyMerged(merged)
-            _status.update { it.copy(isBusy = false, lastSyncedAt = System.currentTimeMillis(), message = "Sinkron selesai.") }
+            _status.update { it.copy(isBusy = false, lastSyncedAt = System.currentTimeMillis(), message = "Data lokal berhasil disimpan ke cloud.") }
         } catch (t: Throwable) {
             Log.w(TAG, "syncNow failed", t)
             _status.update { it.copy(isBusy = false, message = "Sinkron gagal: ${t.friendly()}") }
@@ -160,6 +157,10 @@ class SyncManager(
             Log.w(TAG, "restoreFromCloud failed", t)
             _status.update { it.copy(isBusy = false, message = "Pulihkan gagal: ${t.friendly()}") }
         }
+    }
+
+    fun restoreSignedIn(email: String?) {
+        _status.update { it.copy(isSignedIn = true, email = email) }
     }
 
     fun onSignedOut() {

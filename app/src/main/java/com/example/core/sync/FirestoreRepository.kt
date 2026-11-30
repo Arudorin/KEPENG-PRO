@@ -44,27 +44,43 @@ class FirestoreRepository(
     }
 
     /**
-     * Writes [snapshot] up. Batched in chunks because Firestore caps a batch at
-     * 500 operations and a large ledger easily exceeds that.
+     * Writes [snapshot] up and removes any documents in Firestore that are no
+     * longer in [snapshot] (for example, deleted transactions or sample data).
+     * Batched in chunks because Firestore caps a batch at 500 operations.
      */
     suspend fun push(uid: String, snapshot: SyncSnapshot) = withContext(Dispatchers.IO) {
         val root = userRoot(uid)
 
-        suspend fun flush(collection: String, docs: List<Pair<String, Map<String, Any?>>>) {
-            docs.chunked(400).forEach { chunk ->
-                val batch = firestore.batch()
-                chunk.forEach { (id, map) ->
-                    batch.set(root.collection(collection).document(id), map, SetOptions.merge())
+        suspend fun syncCollection(collection: String, docs: List<Pair<String, Map<String, Any?>>>) {
+            val colRef = root.collection(collection)
+            val newIds = docs.map { it.first }.toHashSet()
+            val existingIds = colRef.get().await().documents.map { it.id }
+            val toDelete = existingIds.filter { it !in newIds }
+
+            val operations = ArrayList<(com.google.firebase.firestore.WriteBatch) -> Unit>(docs.size + toDelete.size)
+            docs.forEach { (id, map) ->
+                operations.add { batch ->
+                    batch.set(colRef.document(id), map)
                 }
+            }
+            toDelete.forEach { id ->
+                operations.add { batch ->
+                    batch.delete(colRef.document(id))
+                }
+            }
+
+            operations.chunked(400).forEach { chunk ->
+                val batch = firestore.batch()
+                chunk.forEach { op -> op(batch) }
                 batch.commit().await()
             }
         }
 
-        flush(FirestoreMapper.ACCOUNTS, snapshot.accounts.map { it.id to FirestoreMapper.accountToMap(it) })
-        flush(FirestoreMapper.CATEGORIES, snapshot.categories.map { it.id to FirestoreMapper.categoryToMap(it) })
-        flush(FirestoreMapper.TRANSACTIONS, snapshot.transactions.map { it.id to FirestoreMapper.transactionToMap(it) })
-        flush(FirestoreMapper.BUDGETS, snapshot.budgets.map { it.id to FirestoreMapper.budgetToMap(it) })
-        flush(FirestoreMapper.DEBTS, snapshot.debts.map { it.id to FirestoreMapper.debtToMap(it) })
+        syncCollection(FirestoreMapper.ACCOUNTS, snapshot.accounts.map { it.id to FirestoreMapper.accountToMap(it) })
+        syncCollection(FirestoreMapper.CATEGORIES, snapshot.categories.map { it.id to FirestoreMapper.categoryToMap(it) })
+        syncCollection(FirestoreMapper.TRANSACTIONS, snapshot.transactions.map { it.id to FirestoreMapper.transactionToMap(it) })
+        syncCollection(FirestoreMapper.BUDGETS, snapshot.budgets.map { it.id to FirestoreMapper.budgetToMap(it) })
+        syncCollection(FirestoreMapper.DEBTS, snapshot.debts.map { it.id to FirestoreMapper.debtToMap(it) })
     }
 }
 

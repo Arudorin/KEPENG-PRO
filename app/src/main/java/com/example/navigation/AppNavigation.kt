@@ -147,7 +147,7 @@ fun MainApp(viewModel: MainViewModel) {
     val isAuthResolved by viewModel.isAuthResolved.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
 
-    if (!isAuthResolved) {
+    if (!isAuthResolved || syncStatus.hasPendingConflict) {
         AmbientBackground(animated = isBackgroundAnimated) {
             AuthScreen(
                 status = syncStatus,
@@ -267,7 +267,9 @@ fun MainApp(viewModel: MainViewModel) {
             syncStatus = syncStatus,
             onSyncNow = { viewModel.syncNow() },
             onRestoreFromCloud = { viewModel.restoreFromCloud() },
-            onSignInRequest = { viewModel.retrySync() },
+            onSignInRequest = {
+                viewModel.launchGoogleSignIn()
+            },
             onSignOut = { viewModel.signOut() }
         )
         }

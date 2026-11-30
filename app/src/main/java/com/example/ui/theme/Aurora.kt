@@ -102,7 +102,7 @@ fun AmbientBackground(
             targetValue = (2 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 22_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
+                repeatMode = RepeatMode.Reverse
             ),
             label = "ambientPhase"
         )
