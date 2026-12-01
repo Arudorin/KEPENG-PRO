@@ -8,12 +8,19 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+// The repository intentionally ships without google-services.json (it is
+// gitignored). Warn instead of failing so local unit tests and debug builds
+// still work; release builds provide their own Firebase config.
+googleServices {
+  missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN
+}
+
 android {
-  namespace = "com.example"
+  namespace = "com.arudorin.kepengpro"
   compileSdk = 36
 
   defaultConfig {
-    applicationId = "com.aistudio.kepeng.mvyzqt"
+    applicationId = "com.arudorin.kepengpro"
     minSdk = 26
     targetSdk = 36
     versionCode = 2
@@ -23,8 +30,9 @@ android {
 
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
+      // Only use a release keystore when KEYSTORE_PATH is explicitly provided.
+      // Never fall back to a keystore checked into the repository.
+      System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }?.let { storeFile = file(it) }
       storePassword = System.getenv("STORE_PASSWORD")
       keyAlias = "upload"
       keyPassword = System.getenv("KEY_PASSWORD")
@@ -62,10 +70,19 @@ android {
   }
   buildFeatures {
     compose = true
+    // ExampleInstrumentedTest compares BuildConfig.APPLICATION_ID to the
+    // context package name, so the generated BuildConfig is required.
+    buildConfig = true
   }
   packaging {
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+  }
+  testOptions {
+    unitTests {
+      // Robolectric needs the merged resources/assets to resolve R.string etc.
+      isIncludeAndroidResources = true
     }
   }
 }
@@ -127,8 +144,14 @@ dependencies {
 
   // Testing
   testImplementation(libs.androidx.junit)
-  testImplementation(libs.androidx.junit)
   testImplementation(libs.robolectric)
+  // Robolectric needs the AndroidX test core artifact (ApplicationProvider) and
+  // the Compose test harness on the unit-test classpath, not just androidTest.
+  testImplementation("androidx.test:core-ktx:1.5.0")
+  testImplementation(libs.androidx.compose.ui.test.junit4)
+  // Merges the Compose test ComponentActivity into the debug manifest so
+  // createComposeRule() can launch an activity under Robolectric.
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.test.espresso.core)
   androidTestImplementation(libs.androidx.test.junit)
