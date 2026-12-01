@@ -1,5 +1,5 @@
 *.iml
-.gradle
+.gradle/
 .kotlin
 /local.properties
 /.idea/caches
@@ -10,6 +10,7 @@
 /.idea/assetWizardSettings.xml
 .DS_Store
 /build
+build/
 /captures
 .externalNativeBuild
 .cxx
@@ -19,9 +20,13 @@ debug.keystore
 
 # Local machine artifacts - never commit
 google-services.json
+**/google-services.json
 .superpowers/
+.aistudio/
 theme_result.json
 /shot*.png
 *.jks
+*.keystore
 *.apk
+*.aab
 backup-phone/
