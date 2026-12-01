@@ -182,7 +182,21 @@ class SyncManager(
             else -> if (m.length > 120) m.take(120) + "…" else m
         }
 
-    private companion object {
-        const val TAG = "SyncManager"
+    companion object {
+        private const val TAG = "SyncManager"
+
+        @Volatile
+        private var instance: SyncManager? = null
+
+        /** One manager per process so every ViewModel observes the same sync status. */
+        fun getInstance(database: AppDatabase): SyncManager =
+            instance ?: synchronized(this) {
+                instance ?: SyncManager(database).also { instance = it }
+            }
+
+        /** Test-only: clear the singleton between unit tests. */
+        fun resetForTest() {
+            instance = null
+        }
     }
 }

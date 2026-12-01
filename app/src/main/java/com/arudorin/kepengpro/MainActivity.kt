@@ -1,6 +1,5 @@
 package com.arudorin.kepengpro
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -10,6 +9,7 @@ import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.Lifecycle.State
+import com.arudorin.kepengpro.feature.auth.AuthViewModel
 import com.arudorin.kepengpro.feature.auth.GoogleAuthConfig
 import com.arudorin.kepengpro.feature.auth.GoogleSignInHelper
 import com.arudorin.kepengpro.navigation.MainApp
@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val mainViewModel: MainViewModel by viewModels()
+    private val authViewModel: AuthViewModel by viewModels()
 
     private val signInLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
@@ -27,9 +28,9 @@ class MainActivity : ComponentActivity() {
         if (data != null) {
             val token = GoogleSignInHelper.extractIdToken(data)
             if (token != null) {
-                mainViewModel.signInWithGoogle(token)
+                authViewModel.signInWithGoogle(token)
             } else {
-                mainViewModel.syncManager.reportError("Masuk dibatalkan atau gagal mengambil token Google.")
+                authViewModel.reportError("Masuk dibatalkan atau gagal mengambil token Google.")
             }
         }
     }
@@ -38,17 +39,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Observe sign-in launch requests from ViewModel
+        // Observe sign-in launch requests from the single auth ViewModel.
         lifecycleScope.launch {
             repeatOnLifecycle(State.STARTED) {
-                mainViewModel.launchSignIn.collect { trigger ->
+                authViewModel.launchSignIn.collect { trigger ->
                     if (trigger != null) {
-                        mainViewModel.onSignInLaunched()
+                        authViewModel.onSignInLaunched()
                         val intent = GoogleSignInHelper.signInIntent(this@MainActivity, GoogleAuthConfig.WEB_CLIENT_ID)
                         if (intent != null) {
                             signInLauncher.launch(intent)
                         } else {
-                            mainViewModel.syncManager.reportError("Google Play Services tidak tersedia di perangkat ini.")
+                            authViewModel.reportError("Google Play Services tidak tersedia di perangkat ini.")
                         }
                     }
                 }

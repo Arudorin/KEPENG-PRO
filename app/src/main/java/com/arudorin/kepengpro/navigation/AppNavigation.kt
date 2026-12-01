@@ -59,16 +59,22 @@ import com.arudorin.kepengpro.MainViewModel
 import com.arudorin.kepengpro.core.database.TransactionEntity
 import com.arudorin.kepengpro.core.database.Budget
 import com.arudorin.kepengpro.feature.account.AccountListScreen
+import com.arudorin.kepengpro.feature.account.AccountViewModel
 import com.arudorin.kepengpro.feature.auth.AuthScreen
+import com.arudorin.kepengpro.feature.auth.AuthViewModel
 import com.arudorin.kepengpro.feature.budget.BudgetScreen
 import com.arudorin.kepengpro.feature.budget.BudgetSection
 import com.arudorin.kepengpro.feature.budget.BudgetViewModel
 import com.arudorin.kepengpro.feature.home.HomeScreen
+import com.arudorin.kepengpro.feature.home.HomeViewModel
 import com.arudorin.kepengpro.feature.onboarding.OnboardingScreen
 import com.arudorin.kepengpro.feature.report.ReportScreen
+import com.arudorin.kepengpro.feature.report.ReportViewModel
 import com.arudorin.kepengpro.feature.settings.PinLockScreen
 import com.arudorin.kepengpro.feature.settings.SettingsScreen
+import com.arudorin.kepengpro.feature.settings.SettingsViewModel
 import com.arudorin.kepengpro.feature.transaction.TransactionFormScreen
+import com.arudorin.kepengpro.feature.transaction.TransactionViewModel
 import com.arudorin.kepengpro.feature.transaction.TransactionListScreen
 import androidx.compose.ui.graphics.Color
 import com.arudorin.kepengpro.ui.theme.AmbientBackground
@@ -95,10 +101,21 @@ enum class MainTab(val label: String, val icon: ImageVector) {
 
 @Composable
 fun MainApp(viewModel: MainViewModel) {
+    // App-wide session shell state (onboarding, PIN lock, background toggle).
     val isOnboardingDone by viewModel.isOnboardingDone.collectAsStateWithLifecycle()
     val isAppLockEnabled by viewModel.isAppLockEnabled.collectAsStateWithLifecycle()
     val appPin by viewModel.appPin.collectAsStateWithLifecycle()
     val isUnlocked by viewModel.isUnlocked.collectAsStateWithLifecycle()
+
+    // Per-feature ViewModels. All share one SyncManager and one PeriodStore, so
+    // sync status and period navigation stay consistent across screens.
+    val authViewModel: AuthViewModel = viewModel()
+    val accountViewModel: AccountViewModel = viewModel()
+    val transactionViewModel: TransactionViewModel = viewModel()
+    val homeViewModel: HomeViewModel = viewModel()
+    val reportViewModel: ReportViewModel = viewModel()
+    val settingsViewModel: SettingsViewModel = viewModel()
+    val budgetViewModel: BudgetViewModel = viewModel()
 
     val coroutineScope = rememberCoroutineScope()
 
@@ -120,7 +137,7 @@ fun MainApp(viewModel: MainViewModel) {
             duration = SnackbarDuration.Long
         )
         if (result == SnackbarResult.ActionPerformed) {
-            viewModel.restoreTransaction(deleted)
+            transactionViewModel.restoreTransaction(deleted)
         }
         pendingUndo = null
     }
@@ -144,18 +161,18 @@ fun MainApp(viewModel: MainViewModel) {
     }
 
     // Step 1: sign-in (skippable). Step 2: setup awal. Both are one-time.
-    val isAuthResolved by viewModel.isAuthResolved.collectAsStateWithLifecycle()
-    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val isAuthResolved by authViewModel.isAuthResolved.collectAsStateWithLifecycle()
+    val syncStatus by authViewModel.syncStatus.collectAsStateWithLifecycle()
 
     if (!isAuthResolved || syncStatus.hasPendingConflict) {
         AmbientBackground(animated = isBackgroundAnimated) {
             AuthScreen(
                 status = syncStatus,
-                onGoogleSignIn = { token -> viewModel.signInWithGoogle(token) },
-                onConflictChoice = { choice -> viewModel.resolveSyncConflict(choice) },
-                onSkip = { viewModel.skipAuth() },
-                onSignOut = { viewModel.signOut() },
-                onRetry = { viewModel.retrySync() }
+                onGoogleSignIn = { token -> authViewModel.signInWithGoogle(token) },
+                onConflictChoice = { choice -> authViewModel.resolveSyncConflict(choice) },
+                onSkip = { authViewModel.skipAuth() },
+                onSignOut = { authViewModel.signOut() },
+                onRetry = { authViewModel.retrySync() }
             )
         }
         return
@@ -179,10 +196,10 @@ fun MainApp(viewModel: MainViewModel) {
             isAddingTransaction = false
             transactionToEdit = null
         }
-        val activeAccounts by viewModel.activeAccounts.collectAsStateWithLifecycle()
-        val allCategories by viewModel.allCategories.collectAsStateWithLifecycle()
-        val lastUsedAcc by viewModel.lastUsedAccountId.collectAsStateWithLifecycle()
-        val lastUsedCat by viewModel.lastUsedCategoryId.collectAsStateWithLifecycle()
+        val activeAccounts by homeViewModel.activeAccounts.collectAsStateWithLifecycle()
+        val allCategories by homeViewModel.allCategories.collectAsStateWithLifecycle()
+        val lastUsedAcc by transactionViewModel.lastUsedAccountId.collectAsStateWithLifecycle()
+        val lastUsedCat by transactionViewModel.lastUsedCategoryId.collectAsStateWithLifecycle()
 
         AmbientBackground(animated = isBackgroundAnimated) {
         TransactionFormScreen(
@@ -193,10 +210,10 @@ fun MainApp(viewModel: MainViewModel) {
             initialTransaction = transactionToEdit,
             onSave = { entity, addAnother ->
                 if (transactionToEdit != null) {
-                    viewModel.updateTransaction(entity)
+                    transactionViewModel.updateTransaction(entity)
                     transactionToEdit = null
                 } else {
-                    viewModel.addTransaction(entity, addAnother)
+                    transactionViewModel.addTransaction(entity, addAnother)
                     if (!addAnother) {
                         isAddingTransaction = false
                     }
@@ -204,7 +221,7 @@ fun MainApp(viewModel: MainViewModel) {
             },
             onDelete = transactionToEdit?.let { tx ->
                 {
-                    viewModel.deleteTransaction(tx)
+                    transactionViewModel.deleteTransaction(tx)
                     pendingUndo = tx
                     transactionToEdit = null
                 }
@@ -220,19 +237,19 @@ fun MainApp(viewModel: MainViewModel) {
 
     // If Account Management Screen is open (accessible from Settings)
     if (isAccountsOpen) {
-        val allAccounts by viewModel.allAccounts.collectAsStateWithLifecycle()
+        val allAccounts by accountViewModel.allAccounts.collectAsStateWithLifecycle()
 
         BackHandler { isAccountsOpen = false }
 
         AmbientBackground(animated = isBackgroundAnimated) {
         AccountListScreen(
             accounts = allAccounts,
-            onAddAccount = { acc -> viewModel.addAccount(acc) },
-            onUpdateAccount = { acc -> viewModel.updateAccount(acc) },
-            onArchiveAccount = { accId -> viewModel.archiveAccount(accId) },
-            onUnarchiveAccount = { accId -> viewModel.unarchiveAccount(accId) },
-            onDeleteAccountPermanently = { accId -> viewModel.deleteAccountPermanently(accId) },
-            onReconcile = { accId, actual -> viewModel.reconcileAccount(accId, actual) }
+            onAddAccount = { acc -> accountViewModel.addAccount(acc) },
+            onUpdateAccount = { acc -> accountViewModel.updateAccount(acc) },
+            onArchiveAccount = { accId -> accountViewModel.archiveAccount(accId) },
+            onUnarchiveAccount = { accId -> accountViewModel.unarchiveAccount(accId) },
+            onDeleteAccountPermanently = { accId -> accountViewModel.deleteAccountPermanently(accId) },
+            onReconcile = { accId, actual -> accountViewModel.reconcileAccount(accId, actual) }
         )
         }
         return
@@ -240,37 +257,35 @@ fun MainApp(viewModel: MainViewModel) {
 
     // If Settings Screen is open (accessible from Home top right)
     if (isSettingsOpen) {
-        val startDay by viewModel.startDay.collectAsStateWithLifecycle()
-        val isBalanceHidden by viewModel.isBalanceHidden.collectAsStateWithLifecycle()
+        val startDay by settingsViewModel.startDay.collectAsStateWithLifecycle()
+        val isBalanceHidden by settingsViewModel.isBalanceHidden.collectAsStateWithLifecycle()
 
         BackHandler { isSettingsOpen = false }
 
         AmbientBackground(animated = isBackgroundAnimated) {
         SettingsScreen(
             startDay = startDay,
-            onStartDayChange = { day -> viewModel.setStartDay(day) },
+            onStartDayChange = { day -> settingsViewModel.setStartDay(day) },
             isBalanceHidden = isBalanceHidden,
-            onToggleBalanceHidden = { viewModel.toggleBalanceHidden() },
+            onToggleBalanceHidden = { settingsViewModel.toggleBalanceHidden() },
             isBackgroundAnimated = isBackgroundAnimated,
-            onToggleBackgroundAnimated = { viewModel.setBackgroundAnimated(it) },
+            onToggleBackgroundAnimated = { settingsViewModel.setBackgroundAnimated(it) },
             isAppLockEnabled = isAppLockEnabled,
-            onSetAppPin = { pin -> viewModel.setAppPin(pin) },
-            onExportJson = { viewModel.exportJson() },
-            onImportJson = { json -> viewModel.importJson(json) },
-            onExportCsv = { viewModel.exportCsv() },
-            onWriteTextToUri = { uri, content -> viewModel.writeTextToUri(uri, content) },
-            onReadTextFromUri = { uri -> viewModel.readTextFromUri(uri) },
-            onDeleteSampleData = { viewModel.deleteSampleData() },
-            onSeedSampleData = { viewModel.seedSampleData() },
+            onSetAppPin = { pin -> settingsViewModel.setAppPin(pin) },
+            onExportJson = { settingsViewModel.exportJson() },
+            onImportJson = { json -> settingsViewModel.importJson(json) },
+            onExportCsv = { settingsViewModel.exportCsv() },
+            onWriteTextToUri = { uri, content -> settingsViewModel.writeTextToUri(uri, content) },
+            onReadTextFromUri = { uri -> settingsViewModel.readTextFromUri(uri) },
+            onDeleteSampleData = { settingsViewModel.deleteSampleData() },
+            onSeedSampleData = { settingsViewModel.seedSampleData() },
             onNavigateAccounts = { isAccountsOpen = true },
             onNavigateBack = { isSettingsOpen = false },
             syncStatus = syncStatus,
-            onSyncNow = { viewModel.syncNow() },
-            onRestoreFromCloud = { viewModel.restoreFromCloud() },
-            onSignInRequest = {
-                viewModel.launchGoogleSignIn()
-            },
-            onSignOut = { viewModel.signOut() }
+            onSyncNow = { settingsViewModel.syncNow() },
+            onRestoreFromCloud = { settingsViewModel.restoreFromCloud() },
+            onSignInRequest = { authViewModel.launchGoogleSignIn() },
+            onSignOut = { authViewModel.signOut() }
         )
         }
         return
@@ -283,27 +298,36 @@ fun MainApp(viewModel: MainViewModel) {
         }
     }
 
-    val totalBalance by viewModel.totalBalance.collectAsStateWithLifecycle()
-    val isBalanceHidden by viewModel.isBalanceHidden.collectAsStateWithLifecycle()
-    val periodSummary by viewModel.periodSummary.collectAsStateWithLifecycle()
-    val currentPeriod by viewModel.currentPeriod.collectAsStateWithLifecycle()
-    val recentTransactions by viewModel.recentTransactions.collectAsStateWithLifecycle()
-    val periodTransactions by viewModel.periodTransactions.collectAsStateWithLifecycle()
-    val activeAccounts by viewModel.activeAccounts.collectAsStateWithLifecycle()
-    val allAccounts by viewModel.allAccounts.collectAsStateWithLifecycle()
-    val allCategories by viewModel.allCategories.collectAsStateWithLifecycle()
-    val categorySpends by viewModel.categorySpends.collectAsStateWithLifecycle()
-    val periodBudgets by viewModel.periodBudgets.collectAsStateWithLifecycle()
-    val totalBudget by viewModel.totalBudget.collectAsStateWithLifecycle()
+    // Home tab state.
+    val totalBalance by homeViewModel.totalBalance.collectAsStateWithLifecycle()
+    val isBalanceHidden by homeViewModel.isBalanceHidden.collectAsStateWithLifecycle()
+    val periodSummary by homeViewModel.periodSummary.collectAsStateWithLifecycle()
+    val currentPeriod by homeViewModel.currentPeriod.collectAsStateWithLifecycle()
+    val recentTransactions by homeViewModel.recentTransactions.collectAsStateWithLifecycle()
+    val activeAccounts by homeViewModel.activeAccounts.collectAsStateWithLifecycle()
+    val allCategories by homeViewModel.allCategories.collectAsStateWithLifecycle()
+    val homeTotalBudget by homeViewModel.totalBudget.collectAsStateWithLifecycle()
+    val allDebts by homeViewModel.allDebts.collectAsStateWithLifecycle()
+
+    // Transactions tab state.
+    val periodTransactions by transactionViewModel.periodTransactions.collectAsStateWithLifecycle()
+    val allAccounts by accountViewModel.allAccounts.collectAsStateWithLifecycle()
+
+    // Budget tab state (same shared period; budget-specific data from BudgetViewModel).
+    val periodBudgets by budgetViewModel.periodBudgets.collectAsStateWithLifecycle()
+    val totalBudget by budgetViewModel.totalBudget.collectAsStateWithLifecycle()
+    val categorySpends by budgetViewModel.categorySpends.collectAsStateWithLifecycle()
+
+    // Report tab state.
+    val reportPeriod by reportViewModel.currentPeriod.collectAsStateWithLifecycle()
+    val reportSummary by reportViewModel.periodSummary.collectAsStateWithLifecycle()
+    val reportCategorySpends by reportViewModel.categorySpends.collectAsStateWithLifecycle()
+    val reportTransactions by reportViewModel.periodTransactions.collectAsStateWithLifecycle()
+    val reportTotalBalance by reportViewModel.totalBalance.collectAsStateWithLifecycle()
 
     // Section internal tab gabungan, di-hoist agar tautan dari Beranda bisa langsung
     // membuka mode kewajiban.
     var budgetSection by remember { mutableStateOf(BudgetSection.BUDGET) }
-
-    // ViewModel tab gabungan "Anggaran & Kewajiban": satu-satunya pintu operasi
-    // hutang/piutang/cicilan (data tetap di Room).
-    val budgetViewModel: BudgetViewModel = viewModel()
-    val allDebts by budgetViewModel.allDebts.collectAsStateWithLifecycle()
 
     AmbientBackground(animated = isBackgroundAnimated) {
     Scaffold(
@@ -340,7 +364,7 @@ fun MainApp(viewModel: MainViewModel) {
                     HomeScreen(
                         totalBalance = totalBalance,
                         isBalanceHidden = isBalanceHidden,
-                        onToggleBalanceHidden = { viewModel.toggleBalanceHidden() },
+                        onToggleBalanceHidden = { homeViewModel.toggleBalanceHidden() },
                         periodSummary = periodSummary,
                         currentPeriod = currentPeriod,
                         debts = allDebts,
@@ -357,7 +381,7 @@ fun MainApp(viewModel: MainViewModel) {
                         },
                         onNavigateSettings = { isSettingsOpen = true },
                         onEditTransaction = { tx -> transactionToEdit = tx },
-                        totalBudget = totalBudget
+                        totalBudget = homeTotalBudget
                     )
                 }
 
@@ -385,9 +409,9 @@ fun MainApp(viewModel: MainViewModel) {
                         accounts = activeAccounts,
                         selectedSection = budgetSection,
                         onSectionSelected = { budgetSection = it },
-                        onUpsertBudget = { budget -> viewModel.upsertBudget(budget) },
-                        onDeleteBudget = { id -> viewModel.deleteBudget(id) },
-                        onCopyFromPrevious = { viewModel.copyBudgetsFromPreviousPeriod() },
+                        onUpsertBudget = { budget -> budgetViewModel.upsertBudget(budget) },
+                        onDeleteBudget = { id -> budgetViewModel.deleteBudget(id) },
+                        onCopyFromPrevious = { budgetViewModel.copyBudgetsFromPreviousPeriod() },
                         onAddDebt = { debt -> budgetViewModel.insertDebt(debt) },
                         onDeleteDebt = { id -> budgetViewModel.deleteDebt(id) },
                         onRecordPayment = { debt, amount, accId, note ->
@@ -398,15 +422,15 @@ fun MainApp(viewModel: MainViewModel) {
 
                 3 -> {
                     ReportScreen(
-                        currentPeriod = currentPeriod,
-                        periodSummary = periodSummary,
-                        categorySpends = categorySpends,
+                        currentPeriod = reportPeriod,
+                        periodSummary = reportSummary,
+                        categorySpends = reportCategorySpends,
                         categories = allCategories,
-                        allPeriodTransactions = periodTransactions,
+                        allPeriodTransactions = reportTransactions,
                         accounts = activeAccounts,
-                        totalBalance = totalBalance,
-                        onPreviousPeriod = { viewModel.previousPeriod() },
-                        onNextPeriod = { viewModel.nextPeriod() },
+                        totalBalance = reportTotalBalance,
+                        onPreviousPeriod = { reportViewModel.previousPeriod() },
+                        onNextPeriod = { reportViewModel.nextPeriod() },
                         onCategoryDrillDown = {
                             coroutineScope.launch { pagerState.animateScrollToPage(1) }
                         }
